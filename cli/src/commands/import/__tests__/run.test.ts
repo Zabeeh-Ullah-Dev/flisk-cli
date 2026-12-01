@@ -19,6 +19,7 @@ import {
   fakeSpawn,
   RANGED_COMPOSE,
   RANGED_SERVICE_MANIFESTS,
+  rangedPlan,
   writeRangedServiceManifests,
 } from "../../../test-support/index.js";
 import {
@@ -230,57 +231,7 @@ describe("non-interactive refusal", () => {
 
 describe("executeImport --json envelope", () => {
   // What the pinned importer prints for RANGED_COMPOSE (trimmed to the plan and wrote lines).
-  const RANGED_PLAN = [
-    "Found 5 service(s) and 0 job(s) in /tmp/probe",
-    "Read only: docker-compose.yml. Lines below name what was not translated.",
-    "",
-    "  ranged  (service)",
-    "    image:     nginx",
-    "    port:      80 (from Compose)",
-    "    proxy:     routed through Traefik",
-    "    write:     services/probe/ranged/service.json  [create]",
-    "    note:      published on 127.0.0.1 only: 80->80/tcp",
-    "",
-    "  ranged2  (service)",
-    "    image:     nginx",
-    "    port:      8000 (from Compose)",
-    "    proxy:     routed through Traefik",
-    "    write:     services/probe/ranged2/service.json  [create]",
-    "    note:      published on 127.0.0.1 only: 8000->8000/tcp",
-    "",
-    "  ranged3  (service)",
-    "    image:     nginx",
-    "    port:      80 (from Compose)",
-    "    proxy:     routed through Traefik",
-    "    write:     services/probe/ranged3/service.json  [create]",
-    "    note:      published on 127.0.0.1 only: 80->80/tcp",
-    "",
-    "  good1  (service)",
-    "    image:     nginx",
-    "    port:      9100 (from Compose)",
-    "    proxy:     routed through Traefik",
-    "    write:     services/probe/good1/service.json  [create]",
-    "    note:      published on 127.0.0.1 only: 9100->9100/tcp",
-    "",
-    "  good2  (service)",
-    "    image:     nginx",
-    "    port:      9000 (from Compose)",
-    "    proxy:     routed through Traefik",
-    "    write:     services/probe/good2/service.json  [create]",
-    "    note:      published as Compose wrote the host side: ${API_PORT:-9000}->9000/tcp",
-    "",
-    "Skipped / not fully imported:",
-    "  docker-compose.yml [compose]: restart not set for ranged, ranged2, ranged3, good1, good2: Flisk restarts them (unless-stopped), where Compose would not restart them after a crash or a reboot",
-    "",
-    "  wrote services/probe/ranged/service.json",
-    "  wrote services/probe/ranged2/service.json",
-    "  wrote services/probe/ranged3/service.json",
-    "  wrote services/probe/good1/service.json",
-    "  wrote services/probe/good2/service.json",
-    "",
-    "Wrote 5 service.json file(s).",
-    "",
-  ].join("\n");
+  const RANGED_PLAN = rangedPlan("trimmed");
 
   /**
    * Runs `fn` with the importer's RANGED_PLAN as faked stdout and stdout/stderr captured, in

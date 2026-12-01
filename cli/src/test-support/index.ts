@@ -40,6 +40,7 @@ export {
 export {
   RANGED_COMPOSE,
   RANGED_SERVICE_MANIFESTS,
+  rangedPlan,
   writeRangedServiceManifests,
 } from "./ranged-compose.js";
 export { type FliskRunOptions, type FliskRunResult, fliskBin, runFlisk } from "./run-flisk.js";

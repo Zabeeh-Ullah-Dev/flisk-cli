@@ -226,6 +226,42 @@ describe("syncImportedPortRanges (#156)", () => {
     write: { path: file },
   });
 
+  /** Reads the extraPorts of a service.json file. */
+  const readExtraPorts = (file: string): unknown =>
+    (JSON.parse(fs.readFileSync(file, "utf-8")) as { extraPorts: unknown }).extraPorts;
+
+  /**
+   * A one-service case: writes a Compose file with `ports` for `composeService`
+   * plus a service.json with `extraPorts` for `planName` (same name unless the
+   * importer renamed it), and returns both paths. The caller runs the repair
+   * inside try/finally so the temp dir is removed even when the repair throws.
+   */
+  const oneServiceCase = (options: {
+    composeService: string;
+    planName?: string;
+    ports: string[];
+    extraPorts: unknown[];
+  }): { dir: string; file: string } => {
+    const planName = options.planName ?? options.composeService;
+    const dir = createTempDir();
+    const compose = [
+      "services:",
+      `  ${options.composeService}:`,
+      "    image: nginx",
+      "    ports:",
+      ...options.ports.map((port) => `      - "${port}"`),
+      "",
+    ].join("\n");
+    fs.writeFileSync(path.join(dir, "docker-compose.yml"), compose);
+    const file = path.join(dir, "services", "probe", planName, "service.json");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(
+      file,
+      `${JSON.stringify({ appType: "bring-your-own", port: 80, extraPorts: options.extraPorts }, null, 2)}\n`,
+    );
+    return { dir, file };
+  };
+
   it("removes the bare extraPorts entry the importer writes for a range", () => {
     const { dir, serviceJson } = setup();
     try {
@@ -291,95 +327,49 @@ describe("syncImportedPortRanges (#156)", () => {
   });
 
   it("keeps a bare entry when a non-range mapping to the same port explains it", () => {
-    const dir = createTempDir();
-    const compose = [
-      "services:",
-      "  mixed:",
-      "    image: nginx",
-      "    ports:",
-      '      - "127.0.0.1:80:80"',
-      '      - "3000-3002:80"',
-      "",
-    ].join("\n");
-    fs.writeFileSync(path.join(dir, "docker-compose.yml"), compose);
+    const { dir, file } = oneServiceCase({
+      composeService: "mixed",
+      ports: ["127.0.0.1:80:80", "3000-3002:80"],
+      extraPorts: [{ port: 80 }],
+    });
     try {
-      const file = path.join(dir, "services", "probe", "mixed", "service.json");
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(
-        file,
-        `${JSON.stringify({ appType: "bring-your-own", port: 80, extraPorts: [{ port: 80 }] }, null, 2)}\n`,
-      );
       expect(
         syncImportedPortRanges([{ name: "mixed", write: { path: file } }], dir, [
           "docker-compose.yml",
         ]),
       ).toEqual([]);
-      expect(
-        (JSON.parse(fs.readFileSync(file, "utf-8")) as { extraPorts: unknown }).extraPorts,
-      ).toEqual([{ port: 80 }]);
+      expect(readExtraPorts(file)).toEqual([{ port: 80 }]);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 
   it("removes only the range-derived entry when a service also has a kept mapping", () => {
-    const dir = createTempDir();
-    const compose = [
-      "services:",
-      "  mixed:",
-      "    image: nginx",
-      "    ports:",
-      '      - "8080:80"',
-      '      - "3000-3002:80"',
-      "",
-    ].join("\n");
-    fs.writeFileSync(path.join(dir, "docker-compose.yml"), compose);
+    const { dir, file } = oneServiceCase({
+      composeService: "mixed",
+      ports: ["8080:80", "3000-3002:80"],
+      extraPorts: [{ port: 80, publish: "8080" }, { port: 80 }],
+    });
     try {
-      const file = path.join(dir, "services", "probe", "mixed", "service.json");
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(
-        file,
-        `${JSON.stringify(
-          {
-            appType: "bring-your-own",
-            port: 80,
-            extraPorts: [{ port: 80, publish: "8080" }, { port: 80 }],
-          },
-          null,
-          2,
-        )}\n`,
-      );
       expect(
         syncImportedPortRanges([{ name: "mixed", write: { path: file } }], dir, [
           "docker-compose.yml",
         ]),
       ).toEqual([file]);
-      expect(
-        (JSON.parse(fs.readFileSync(file, "utf-8")) as { extraPorts: unknown }).extraPorts,
-      ).toEqual([{ port: 80, publish: "8080" }]);
+      expect(readExtraPorts(file)).toEqual([{ port: 80, publish: "8080" }]);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 
   it("matches a renamed service (my_api in Compose, my-api in the plan)", () => {
-    const dir = createTempDir();
-    const compose = [
-      "services:",
-      "  my_api:",
-      "    image: nginx",
-      "    ports:",
-      '      - "3000-3002:80"',
-      "",
-    ].join("\n");
-    fs.writeFileSync(path.join(dir, "docker-compose.yml"), compose);
+    const { dir, file } = oneServiceCase({
+      composeService: "my_api",
+      planName: "my-api",
+      ports: ["3000-3002:80"],
+      extraPorts: [{ port: 80 }],
+    });
     try {
-      const file = path.join(dir, "services", "probe", "my-api", "service.json");
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(
-        file,
-        `${JSON.stringify({ appType: "bring-your-own", port: 80, extraPorts: [{ port: 80 }] }, null, 2)}\n`,
-      );
       expect(
         syncImportedPortRanges([{ name: "my-api", write: { path: file } }], dir, [
           "docker-compose.yml",

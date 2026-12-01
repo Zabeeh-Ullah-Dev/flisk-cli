@@ -122,6 +122,7 @@ declare const native: {
     writeProjectConfig: typeof testSupport.writeProjectConfig;
     RANGED_COMPOSE: string;
     RANGED_SERVICE_MANIFESTS: Record<string, Record<string, unknown>>;
+    rangedPlan: typeof testSupport.rangedPlan;
     writeRangedServiceManifests: typeof testSupport.writeRangedServiceManifests;
     fliskBin: string;
     runFlisk: typeof testSupport.runFlisk;
