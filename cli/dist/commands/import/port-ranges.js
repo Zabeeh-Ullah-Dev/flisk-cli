@@ -5,8 +5,9 @@ import { join } from "node:path";
 import { isPlainObject } from "../../utils/is-plain-object.js";
 const SERVICE_NAME = /^[A-Za-z0-9_.-]+$/;
 const TOP_SERVICES = /^services\s*:\s*(.*)$/;
-const KEY_LINE = /^(\s*)([A-Za-z0-9_.-]+)\s*:\s*(.*)$/;
-const PORTS_LINE = /^(\s*)ports\s*:\s*(.*)$/;
+// A service key may be quoted (`"web":` / `'web':`); the name is group 2, 3 or 4.
+const KEY_LINE = /^(\s*)(?:"([^"]+)"|'([^']+)'|([A-Za-z0-9_.-]+))\s*:\s*(.*)$/;
+const PORTS_LINE = /^(\s*)(?:"ports"|'ports'|ports)\s*:\s*(.*)$/;
 /** The value of a quoted YAML scalar, or the raw text up to a comment when unquoted. */
 function scalarValue(text) {
     const trimmed = text.trim();
@@ -108,6 +109,26 @@ function parsePortEntry(raw) {
         isRange,
     };
 }
+/** A YAML anchor definition (`&name value`) or alias (`*name`) on a `ports:` item. */
+const ANCHOR_DEF = /^&([A-Za-z0-9_.-]+)\s+(.*)$/;
+const ALIAS_REF = /^\*([A-Za-z0-9_.-]+)$/;
+/**
+ * Resolves an anchor definition or alias on one `ports:` item: `&http "8080:80"` defines the
+ * anchor and reads as its value, `*http` reads as the anchored value. An alias with no anchor
+ * in this file is left as written, so an unresolvable entry never explains (or hides) a mapping.
+ */
+function resolveAnchor(item, anchors) {
+    const definition = ANCHOR_DEF.exec(item);
+    if (definition) {
+        const value = scalarValue(definition[2]);
+        anchors.set(definition[1], value);
+        return value;
+    }
+    const alias = ALIAS_REF.exec(item.trim());
+    if (alias)
+        return anchors.get(alias[1]) ?? item;
+    return item;
+}
 /** The items of an inline flow list (`ports: ["a", "b"]`), split outside quotes. */
 function flowListItems(text) {
     const items = [];
@@ -138,11 +159,12 @@ function flowListItems(text) {
 /**
  * Reads the short-syntax `ports:` entries of every service in a Compose file, line by line like
  * `customNetworkNames` in summary.ts: a service ends at the next key at its indent or above, and
- * a `ports:` list ends at the next key above its items. YAML anchors, long-syntax entries and
- * `ports:` outside a service block are ignored.
+ * a `ports:` list ends at the next key above its items. YAML anchors are resolved (an alias reads
+ * as the anchored value); long-syntax entries and `ports:` outside a service block are ignored.
  */
 export function parseComposeServicePorts(composeText) {
     const services = [];
+    const anchors = new Map();
     let inServices = false;
     let service;
     let serviceIndent = -1;
@@ -174,9 +196,10 @@ export function parseComposeServicePorts(composeText) {
         if (!service) {
             // The first key under `services:` sets the service indent; later services share it.
             const key = KEY_LINE.exec(line);
-            if (!key || !SERVICE_NAME.test(key[2]))
+            const name = key?.[2] ?? key?.[3] ?? key?.[4];
+            if (!key || !name || !SERVICE_NAME.test(name))
                 continue;
-            service = { service: key[2], entries: [] };
+            service = { service: name, entries: [] };
             serviceIndent = indent;
             services.push(service);
             continue;
@@ -190,8 +213,8 @@ export function parseComposeServicePorts(composeText) {
             portsIndent = indent;
             const inline = ports[2].trim();
             if (inline.startsWith("[")) {
-                for (const item of flowListItems(inline)) {
-                    const entry = parsePortEntry(item);
+                for (const rawItem of flowListItems(inline)) {
+                    const entry = parsePortEntry(resolveAnchor(rawItem, anchors));
                     if (entry)
                         service.entries.push(entry);
                 }
@@ -200,18 +223,23 @@ export function parseComposeServicePorts(composeText) {
             continue;
         }
         if (itemIndent === -1) {
-            if (indent <= portsIndent) {
+            // A YAML sequence may sit at the same indent as its key (`ports:` then `- ...` on the
+            // same column), so a list item at or below the key sets the item indent instead of
+            // ending the list; anything else ends it.
+            if (line.trimStart().startsWith("-") && indent >= portsIndent) {
+                itemIndent = indent;
+            }
+            else {
                 endPorts();
                 continue;
             }
-            itemIndent = indent;
         }
         if (indent !== itemIndent || !line.trimStart().startsWith("-"))
             continue;
         const item = scalarValue(line.trimStart().slice(1));
         if (!item)
             continue;
-        const entry = parsePortEntry(item);
+        const entry = parsePortEntry(resolveAnchor(item, anchors));
         if (entry)
             service.entries.push(entry);
     }
@@ -289,8 +317,8 @@ const defaultReadFile = (path) => existsSync(path) ? readFileSync(path, "utf-8")
  * range mapping, an entry for its container port that no non-range mapping to that port explains
  * is the rewritten mapping, so it goes (and the key goes when the list empties). The service's
  * `port` stays: it is the container port, routed, not published on 127.0.0.1. A service the plan
- * renamed is matched by its normalized name; one that cannot be matched, or whose manifest cannot
- * be read, is left alone. Best effort throughout: a failure leaves the file as the importer
+ * renamed is matched by its normalized name; one that cannot be matched, whose file the importer
+ * kept (`exists-kept`), or whose manifest cannot be read, is left alone. Best effort throughout: a failure leaves the file as the importer
  * wrote it. Returns the paths that changed.
  */
 export function syncImportedPortRanges(services, dir, files, options = {}) {
@@ -313,6 +341,10 @@ export function syncImportedPortRanges(services, dir, files, options = {}) {
     for (const planned of services) {
         const writePath = planned.write?.path;
         if (!writePath)
+            continue;
+        // The importer kept this file as-is (`exists-kept`): it was not written by this run, so an
+        // extraPorts entry in it is the user's own mapping, not the importer's rewrite.
+        if (planned.write?.action === "exists-kept")
             continue;
         const parsed = byService.get(normalizeServiceName(planned.name));
         if (!parsed)

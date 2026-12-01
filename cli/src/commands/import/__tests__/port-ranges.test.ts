@@ -3,39 +3,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { createTempDir } from "../../../test-support/index.js";
+import { createTempDir, RANGED_COMPOSE } from "../../../test-support/index.js";
 import {
   type ComposePortRange,
   parseComposePortRanges,
   syncImportedPortRanges,
 } from "../port-ranges.js";
 import { portRangeFindings } from "../summary.js";
-
-/** The Compose file from issue #156: three range forms plus the two the importer keeps. */
-const RANGED_COMPOSE = [
-  "services:",
-  "  ranged:",
-  "    image: nginx",
-  "    ports:",
-  '      - "3000-3002:80"',
-  "  ranged2:",
-  "    image: nginx",
-  "    ports:",
-  '      - "8000-8002:8000-8002"',
-  "  ranged3:",
-  "    image: nginx",
-  "    ports:",
-  '      - "127.0.0.1:3000-3002:80"',
-  "  good1:",
-  "    image: nginx",
-  "    ports:",
-  '      - "127.0.0.1:9100:9100"',
-  "  good2:",
-  "    image: nginx",
-  "    ports:",
-  '      - "${API_PORT:-9000}:9000"',
-  "",
-].join("\n");
 
 const byService = (ranges: ComposePortRange[]): Record<string, ComposePortRange> =>
   Object.fromEntries(ranges.map((range) => [range.service, range]));
@@ -126,6 +100,61 @@ describe("parseComposePortRanges (#156)", () => {
 
   it("returns no ranges for a Compose file without ports", () => {
     expect(parseComposePortRanges("services:\n  web:\n    image: nginx\n")).toEqual([]);
+  });
+
+  it("reads list items at the same indent as the ports: key", () => {
+    const compose = [
+      "services:",
+      "  web:",
+      "    image: nginx",
+      "    ports:",
+      '    - "3000-3002:80"',
+      '    - "8080:80"',
+      "",
+    ].join("\n");
+    expect(parseComposePortRanges(compose)).toEqual([
+      {
+        service: "web",
+        raw: "3000-3002:80",
+        hostIp: null,
+        hostFirst: 3000,
+        containerFirst: 80,
+        protocol: "tcp",
+      },
+    ]);
+  });
+
+  it("stops the list at a sibling key after same-indent items", () => {
+    const compose = [
+      "services:",
+      "  web:",
+      "    image: nginx",
+      "    ports:",
+      '    - "3000-3002:80"',
+      "    environment:",
+      '      - "3000-3002:80"',
+      "",
+    ].join("\n");
+    expect(parseComposePortRanges(compose)).toHaveLength(1);
+  });
+
+  it("reads quoted service keys", () => {
+    const compose = [
+      "services:",
+      '  "web":',
+      "    image: nginx",
+      "    ports:",
+      '      - "3000-3002:80"',
+      "  'other':",
+      "    image: nginx",
+      "    ports:",
+      '      - "4000-4002:4000"',
+      "",
+    ].join("\n");
+    const ranges = byService(parseComposePortRanges(compose));
+    expect(Object.keys(ranges).sort()).toEqual(["other", "web"]);
+    expect(ranges.web?.raw).toBe("3000-3002:80");
+    expect(ranges.other?.raw).toBe("4000-4002:4000");
   });
 });
 
@@ -394,6 +423,98 @@ describe("syncImportedPortRanges (#156)", () => {
         JSON.parse(fs.readFileSync(noExtra, "utf-8")) as Record<string, unknown>,
       ).not.toHaveProperty("extraPorts");
       expect(fs.readFileSync(bad, "utf-8")).toBe("{not json");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  /**
+   * Repairs a service whose Compose file pairs an anchored mapping with a range, and expects the
+   * publish entry kept and the bare range entry removed.
+   */
+  const repairAnchoredMapping = (compose: string, service: string): void => {
+    const dir = createTempDir();
+    fs.writeFileSync(path.join(dir, "docker-compose.yml"), compose);
+    try {
+      const file = path.join(dir, "services", "probe", service, "service.json");
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(
+        file,
+        `${JSON.stringify(
+          {
+            appType: "bring-your-own",
+            port: 80,
+            extraPorts: [{ port: 80, publish: "8080" }, { port: 80 }],
+          },
+          null,
+          2,
+        )}\n`,
+      );
+      expect(
+        syncImportedPortRanges([{ name: service, write: { path: file } }], dir, [
+          "docker-compose.yml",
+        ]),
+      ).toEqual([file]);
+      expect(
+        (JSON.parse(fs.readFileSync(file, "utf-8")) as { extraPorts: unknown }).extraPorts,
+      ).toEqual([{ port: 80, publish: "8080" }]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  it("keeps a mapping written with a YAML anchor", () => {
+    repairAnchoredMapping(
+      [
+        "services:",
+        "  mixed:",
+        "    image: nginx",
+        "    ports:",
+        '      - &http "8080:80"',
+        '      - "3000-3002:80"',
+        "",
+      ].join("\n"),
+      "mixed",
+    );
+  });
+
+  it("resolves a YAML alias to the anchored mapping", () => {
+    repairAnchoredMapping(
+      [
+        "services:",
+        "  a:",
+        "    image: nginx",
+        "    ports:",
+        '      - &http "8080:80"',
+        "  b:",
+        "    image: nginx",
+        "    ports:",
+        "      - *http",
+        '      - "3000-3002:80"',
+        "",
+      ].join("\n"),
+      "b",
+    );
+  });
+
+  it("leaves a manifest the importer kept (exists-kept) alone", () => {
+    const { dir, serviceJson } = setup();
+    try {
+      const ranged = serviceJson("ranged", {
+        appType: "bring-your-own",
+        port: 80,
+        extraPorts: [{ port: 80 }],
+      });
+      expect(
+        syncImportedPortRanges(
+          [{ name: "ranged", write: { path: ranged, action: "exists-kept" } }],
+          dir,
+          ["docker-compose.yml"],
+        ),
+      ).toEqual([]);
+      expect(
+        (JSON.parse(fs.readFileSync(ranged, "utf-8")) as { extraPorts: unknown }).extraPorts,
+      ).toEqual([{ port: 80 }]);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

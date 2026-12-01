@@ -14,6 +14,7 @@ export { captureJsonCommand } from "./json-command.js";
 export { npxArgs } from "./npx-args.js";
 export { parseEnvelope } from "./parse-envelope.js";
 export { projectConfig, projectJsonPath, readProjectConfig, writeProjectConfig, } from "./project-config.js";
+export { RANGED_COMPOSE, RANGED_SERVICE_MANIFESTS, writeRangedServiceManifests, } from "./ranged-compose.js";
 export { fliskBin, runFlisk } from "./run-flisk.js";
 export { runCommandInProcess } from "./run-in-process.js";
 export { fakeSpawn } from "./spawn-double.js";

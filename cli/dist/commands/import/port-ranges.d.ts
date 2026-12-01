@@ -1,3 +1,4 @@
+import type { ImportPlannedWrite } from "./plan.js";
 /**
  * A Compose `ports:` entry whose host side or container side is a range (#156): the importer
  * drops the range and writes a bare `extraPorts` entry for the first port instead, so
@@ -39,8 +40,8 @@ interface ComposeServicePorts {
 /**
  * Reads the short-syntax `ports:` entries of every service in a Compose file, line by line like
  * `customNetworkNames` in summary.ts: a service ends at the next key at its indent or above, and
- * a `ports:` list ends at the next key above its items. YAML anchors, long-syntax entries and
- * `ports:` outside a service block are ignored.
+ * a `ports:` list ends at the next key above its items. YAML anchors are resolved (an alias reads
+ * as the anchored value); long-syntax entries and `ports:` outside a service block are ignored.
  */
 export declare function parseComposeServicePorts(composeText: string): ComposeServicePorts[];
 /** The port-range entries of a Compose file, in file order. */
@@ -49,8 +50,10 @@ export type ReadComposeFile = (path: string) => string | null;
 /** One service the importer planned, with the service.json it wrote or keeps. */
 export interface PlannedServiceWrite {
     name: string;
+    /** The write path, plus the plan's action when known (`exists-kept` is never repaired). */
     write?: {
         path: string;
+        action?: ImportPlannedWrite["action"];
     };
 }
 /**
@@ -58,8 +61,8 @@ export interface PlannedServiceWrite {
  * range mapping, an entry for its container port that no non-range mapping to that port explains
  * is the rewritten mapping, so it goes (and the key goes when the list empties). The service's
  * `port` stays: it is the container port, routed, not published on 127.0.0.1. A service the plan
- * renamed is matched by its normalized name; one that cannot be matched, or whose manifest cannot
- * be read, is left alone. Best effort throughout: a failure leaves the file as the importer
+ * renamed is matched by its normalized name; one that cannot be matched, whose file the importer
+ * kept (`exists-kept`), or whose manifest cannot be read, is left alone. Best effort throughout: a failure leaves the file as the importer
  * wrote it. Returns the paths that changed.
  */
 export declare function syncImportedPortRanges(services: PlannedServiceWrite[], dir: string, files: string[], options?: {

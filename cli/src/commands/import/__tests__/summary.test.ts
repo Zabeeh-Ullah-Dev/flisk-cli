@@ -13,7 +13,13 @@ vi.mock("node:child_process", async (importOriginal) => ({
   spawn: mocks.spawn,
 }));
 
-import { createTempDir, fakeSpawn } from "../../../test-support/index.js";
+import {
+  createTempDir,
+  fakeSpawn,
+  RANGED_COMPOSE,
+  RANGED_SERVICE_MANIFESTS,
+  writeRangedServiceManifests,
+} from "../../../test-support/index.js";
 import { executeImport, runImport } from "../run.js";
 import { customNetworkNames, formatCoverageBlock, importCoverageSummary } from "../summary.js";
 
@@ -86,32 +92,6 @@ const LYCHEE_COMPOSE = `services:
 networks:
   lychee:
 `;
-
-// The Compose file from issue #156: three port-range forms plus the two the importer keeps.
-const RANGED_COMPOSE = [
-  "services:",
-  "  ranged:",
-  "    image: nginx",
-  "    ports:",
-  '      - "3000-3002:80"',
-  "  ranged2:",
-  "    image: nginx",
-  "    ports:",
-  '      - "8000-8002:8000-8002"',
-  "  ranged3:",
-  "    image: nginx",
-  "    ports:",
-  '      - "127.0.0.1:3000-3002:80"',
-  "  good1:",
-  "    image: nginx",
-  "    ports:",
-  '      - "127.0.0.1:9100:9100"',
-  "  good2:",
-  "    image: nginx",
-  "    ports:",
-  '      - "${API_PORT:-9000}:9000"',
-  "",
-].join("\n");
 
 // What the pinned importer prints for RANGED_COMPOSE (trimmed): the range services get the
 // "published on 127.0.0.1 only" note and no skip line for the range.
@@ -429,22 +409,7 @@ describe("runImport prints the summary", () => {
   it("repairs the ranged service.json on the terminal path too (#156)", async () => {
     const dir = createTempDir();
     fs.writeFileSync(path.join(dir, "docker-compose.yml"), RANGED_COMPOSE);
-    const manifests: Record<string, Record<string, unknown>> = {
-      ranged: { appType: "bring-your-own", port: 80, extraPorts: [{ port: 80 }] },
-      ranged2: { appType: "bring-your-own", port: 8000, extraPorts: [{ port: 8000 }] },
-      ranged3: { appType: "bring-your-own", port: 80, extraPorts: [{ port: 80 }] },
-      good1: { appType: "bring-your-own", port: 9100, extraPorts: [{ port: 9100 }] },
-      good2: {
-        appType: "bring-your-own",
-        port: 9000,
-        extraPorts: [{ port: 9000, publish: "${API_PORT:-9000}" }],
-      },
-    };
-    for (const [service, manifest] of Object.entries(manifests)) {
-      const file = path.join(dir, "services", "probe", service, "service.json");
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
-    }
+    writeRangedServiceManifests(dir);
     const cwd = process.cwd();
     process.chdir(dir);
     try {
@@ -464,7 +429,36 @@ describe("runImport prints the summary", () => {
         const manifest = JSON.parse(
           fs.readFileSync(path.join(dir, "services", "probe", service, "service.json"), "utf-8"),
         ) as Record<string, unknown>;
-        expect(manifest.extraPorts).toEqual(manifests[service]?.extraPorts);
+        expect(manifest.extraPorts).toEqual(RANGED_SERVICE_MANIFESTS[service]?.extraPorts);
+      }
+    } finally {
+      process.chdir(cwd);
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("does not repair files on a terminal --dry-run (#156)", async () => {
+    const dir = createTempDir();
+    fs.writeFileSync(path.join(dir, "docker-compose.yml"), RANGED_COMPOSE);
+    writeRangedServiceManifests(dir);
+    const cwd = process.cwd();
+    process.chdir(dir);
+    try {
+      const { spawnFn } = fakeSpawn({ code: 0, stdout: RANGED_PLAN });
+      const write = vi.spyOn(process.stdout, "write").mockImplementation((() => true) as never);
+      const log = vi.spyOn(console, "log").mockImplementation(() => {});
+      try {
+        const code = await runImport([dir, "--dry-run"], spawnFn, () => "1.4.11");
+        expect(code).toBe(0);
+      } finally {
+        write.mockRestore();
+        log.mockRestore();
+      }
+      for (const [service, manifest] of Object.entries(RANGED_SERVICE_MANIFESTS)) {
+        const after = JSON.parse(
+          fs.readFileSync(path.join(dir, "services", "probe", service, "service.json"), "utf-8"),
+        ) as Record<string, unknown>;
+        expect(after).toEqual(manifest);
       }
     } finally {
       process.chdir(cwd);

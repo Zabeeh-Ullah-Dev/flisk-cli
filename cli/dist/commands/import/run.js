@@ -68,7 +68,7 @@ export function runImport(args, spawnFn = spawn, getVersionFn = getPackageVersio
                 // the rewritten mapping from the service.json files it wrote, so `flisk export compose`
                 // does not publish it. A dry run wrote nothing, so there is nothing to repair.
                 const dir = importDirArg(args);
-                if (dir) {
+                if (dir && !args.includes("--dry-run")) {
                     syncImportedPortRanges(parseImportPlan(stdout).services, dir, importedFiles(stdout));
                 }
             }
@@ -374,7 +374,8 @@ export async function executeImport(args, options = {}, commandName = "flisk imp
                 }
             }
             syncImportedManifestCommands(report.written);
-            if ("dir" in report) {
+            // A dry run wrote nothing, so there is nothing to repair.
+            if ("dir" in report && !report.dryRun) {
                 syncImportedPortRanges(report.services, report.dir, importedFiles(run.stdout));
             }
             if ("dir" in report) {

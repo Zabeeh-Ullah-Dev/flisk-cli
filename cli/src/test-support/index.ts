@@ -37,6 +37,11 @@ export {
   readProjectConfig,
   writeProjectConfig,
 } from "./project-config.js";
+export {
+  RANGED_COMPOSE,
+  RANGED_SERVICE_MANIFESTS,
+  writeRangedServiceManifests,
+} from "./ranged-compose.js";
 export { type FliskRunOptions, type FliskRunResult, fliskBin, runFlisk } from "./run-flisk.js";
 export { type InProcessRun, runCommandInProcess } from "./run-in-process.js";
 export { fakeSpawn, type SpawnOutcome } from "./spawn-double.js";

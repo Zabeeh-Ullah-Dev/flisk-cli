@@ -13,7 +13,14 @@ vi.mock("node:child_process", async (importOriginal) => ({
 
 import fs from "node:fs";
 import path from "node:path";
-import { captureExit, createTempDir, fakeSpawn } from "../../../test-support/index.js";
+import {
+  captureExit,
+  createTempDir,
+  fakeSpawn,
+  RANGED_COMPOSE,
+  RANGED_SERVICE_MANIFESTS,
+  writeRangedServiceManifests,
+} from "../../../test-support/index.js";
 import {
   checkImportDirArg,
   executeImport,
@@ -222,32 +229,6 @@ describe("non-interactive refusal", () => {
 });
 
 describe("executeImport --json envelope", () => {
-  // The Compose file from issue #156: three port-range forms plus the two the importer keeps.
-  const RANGED_COMPOSE = [
-    "services:",
-    "  ranged:",
-    "    image: nginx",
-    "    ports:",
-    '      - "3000-3002:80"',
-    "  ranged2:",
-    "    image: nginx",
-    "    ports:",
-    '      - "8000-8002:8000-8002"',
-    "  ranged3:",
-    "    image: nginx",
-    "    ports:",
-    '      - "127.0.0.1:3000-3002:80"',
-    "  good1:",
-    "    image: nginx",
-    "    ports:",
-    '      - "127.0.0.1:9100:9100"',
-    "  good2:",
-    "    image: nginx",
-    "    ports:",
-    '      - "${API_PORT:-9000}:9000"',
-    "",
-  ].join("\n");
-
   // What the pinned importer prints for RANGED_COMPOSE (trimmed to the plan and wrote lines).
   const RANGED_PLAN = [
     "Found 5 service(s) and 0 job(s) in /tmp/probe",
@@ -301,25 +282,14 @@ describe("executeImport --json envelope", () => {
     "",
   ].join("\n");
 
-  it("names port ranges in coverage and removes the rewritten extraPorts entry (#156)", async () => {
-    const tmp = createTempDir();
-    fs.writeFileSync(path.join(tmp, "docker-compose.yml"), RANGED_COMPOSE);
-    const manifests: Record<string, Record<string, unknown>> = {
-      ranged: { appType: "bring-your-own", port: 80, extraPorts: [{ port: 80 }] },
-      ranged2: { appType: "bring-your-own", port: 8000, extraPorts: [{ port: 8000 }] },
-      ranged3: { appType: "bring-your-own", port: 80, extraPorts: [{ port: 80 }] },
-      good1: { appType: "bring-your-own", port: 9100, extraPorts: [{ port: 9100 }] },
-      good2: {
-        appType: "bring-your-own",
-        port: 9000,
-        extraPorts: [{ port: 9000, publish: "${API_PORT:-9000}" }],
-      },
-    };
-    for (const [service, manifest] of Object.entries(manifests)) {
-      const file = path.join(tmp, "services", "probe", service, "service.json");
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
-    }
+  /**
+   * Runs `fn` with the importer's RANGED_PLAN as faked stdout and stdout/stderr captured, in
+   * `tmp`; `fn` receives a reader for what the run wrote to stdout.
+   */
+  const withRangedPlan = async (
+    tmp: string,
+    fn: (stdout: () => string) => Promise<void>,
+  ): Promise<void> => {
     const { spawnFn } = fakeSpawn({ code: 0, stdout: RANGED_PLAN });
     mocks.spawn.mockImplementation(spawnFn);
     const write = vi.spyOn(process.stdout, "write").mockImplementation((() => true) as never);
@@ -327,8 +297,22 @@ describe("executeImport --json envelope", () => {
     const cwd = process.cwd();
     process.chdir(tmp);
     try {
+      await fn(() => write.mock.calls.map((call) => String(call[0])).join(""));
+    } finally {
+      write.mockRestore();
+      err.mockRestore();
+      process.chdir(cwd);
+      mocks.spawn.mockReset();
+    }
+  };
+
+  it("names port ranges in coverage and removes the rewritten extraPorts entry (#156)", async () => {
+    const tmp = createTempDir();
+    fs.writeFileSync(path.join(tmp, "docker-compose.yml"), RANGED_COMPOSE);
+    writeRangedServiceManifests(tmp);
+    await withRangedPlan(tmp, async (stdout) => {
       await executeImport(["."], { json: true });
-      const envelope = JSON.parse(write.mock.calls.map((call) => String(call[0])).join("")) as {
+      const envelope = JSON.parse(stdout()) as {
         data: { coverage?: { dropped: { label: string; anchor: string }[] } };
       };
       expect(envelope.data.coverage?.dropped).toEqual([
@@ -358,14 +342,24 @@ describe("executeImport --json envelope", () => {
         const manifest = JSON.parse(
           fs.readFileSync(path.join(tmp, "services", "probe", service, "service.json"), "utf-8"),
         ) as Record<string, unknown>;
-        expect(manifest.extraPorts).toEqual(manifests[service]?.extraPorts);
+        expect(manifest.extraPorts).toEqual(RANGED_SERVICE_MANIFESTS[service]?.extraPorts);
       }
-    } finally {
-      write.mockRestore();
-      err.mockRestore();
-      process.chdir(cwd);
-      mocks.spawn.mockReset();
-    }
+    });
+  });
+
+  it("does not repair files on a --json dry run (#156)", async () => {
+    const tmp = createTempDir();
+    fs.writeFileSync(path.join(tmp, "docker-compose.yml"), RANGED_COMPOSE);
+    writeRangedServiceManifests(tmp);
+    await withRangedPlan(tmp, async () => {
+      await executeImport(["."], { json: true, dryRun: true });
+      for (const [service, manifest] of Object.entries(RANGED_SERVICE_MANIFESTS)) {
+        const after = JSON.parse(
+          fs.readFileSync(path.join(tmp, "services", "probe", service, "service.json"), "utf-8"),
+        ) as Record<string, unknown>;
+        expect(after).toEqual(manifest);
+      }
+    });
   });
 
   it("carries the importer's plan as structured fields in data", async () => {

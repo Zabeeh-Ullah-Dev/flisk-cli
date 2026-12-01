@@ -3,6 +3,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isPlainObject } from "../../utils/is-plain-object.js";
+import type { ImportPlannedWrite } from "./plan.js";
 
 /**
  * A Compose `ports:` entry whose host side or container side is a range (#156): the importer
@@ -47,8 +48,9 @@ interface ComposeServicePorts {
 
 const SERVICE_NAME = /^[A-Za-z0-9_.-]+$/;
 const TOP_SERVICES = /^services\s*:\s*(.*)$/;
-const KEY_LINE = /^(\s*)([A-Za-z0-9_.-]+)\s*:\s*(.*)$/;
-const PORTS_LINE = /^(\s*)ports\s*:\s*(.*)$/;
+// A service key may be quoted (`"web":` / `'web':`); the name is group 2, 3 or 4.
+const KEY_LINE = /^(\s*)(?:"([^"]+)"|'([^']+)'|([A-Za-z0-9_.-]+))\s*:\s*(.*)$/;
+const PORTS_LINE = /^(\s*)(?:"ports"|'ports'|ports)\s*:\s*(.*)$/;
 
 /** The value of a quoted YAML scalar, or the raw text up to a comment when unquoted. */
 function scalarValue(text: string): string {
@@ -152,6 +154,27 @@ function parsePortEntry(raw: string): ComposePortEntry | null {
   };
 }
 
+/** A YAML anchor definition (`&name value`) or alias (`*name`) on a `ports:` item. */
+const ANCHOR_DEF = /^&([A-Za-z0-9_.-]+)\s+(.*)$/;
+const ALIAS_REF = /^\*([A-Za-z0-9_.-]+)$/;
+
+/**
+ * Resolves an anchor definition or alias on one `ports:` item: `&http "8080:80"` defines the
+ * anchor and reads as its value, `*http` reads as the anchored value. An alias with no anchor
+ * in this file is left as written, so an unresolvable entry never explains (or hides) a mapping.
+ */
+function resolveAnchor(item: string, anchors: Map<string, string>): string {
+  const definition = ANCHOR_DEF.exec(item);
+  if (definition) {
+    const value = scalarValue(definition[2]);
+    anchors.set(definition[1], value);
+    return value;
+  }
+  const alias = ALIAS_REF.exec(item.trim());
+  if (alias) return anchors.get(alias[1]) ?? item;
+  return item;
+}
+
 /** The items of an inline flow list (`ports: ["a", "b"]`), split outside quotes. */
 function flowListItems(text: string): string[] {
   const items: string[] = [];
@@ -178,11 +201,12 @@ function flowListItems(text: string): string[] {
 /**
  * Reads the short-syntax `ports:` entries of every service in a Compose file, line by line like
  * `customNetworkNames` in summary.ts: a service ends at the next key at its indent or above, and
- * a `ports:` list ends at the next key above its items. YAML anchors, long-syntax entries and
- * `ports:` outside a service block are ignored.
+ * a `ports:` list ends at the next key above its items. YAML anchors are resolved (an alias reads
+ * as the anchored value); long-syntax entries and `ports:` outside a service block are ignored.
  */
 export function parseComposeServicePorts(composeText: string): ComposeServicePorts[] {
   const services: ComposeServicePorts[] = [];
+  const anchors = new Map<string, string>();
   let inServices = false;
   let service: ComposeServicePorts | undefined;
   let serviceIndent = -1;
@@ -211,8 +235,9 @@ export function parseComposeServicePorts(composeText: string): ComposeServicePor
     if (!service) {
       // The first key under `services:` sets the service indent; later services share it.
       const key = KEY_LINE.exec(line);
-      if (!key || !SERVICE_NAME.test(key[2])) continue;
-      service = { service: key[2], entries: [] };
+      const name = key?.[2] ?? key?.[3] ?? key?.[4];
+      if (!key || !name || !SERVICE_NAME.test(name)) continue;
+      service = { service: name, entries: [] };
       serviceIndent = indent;
       services.push(service);
       continue;
@@ -224,8 +249,8 @@ export function parseComposeServicePorts(composeText: string): ComposeServicePor
       portsIndent = indent;
       const inline = ports[2].trim();
       if (inline.startsWith("[")) {
-        for (const item of flowListItems(inline)) {
-          const entry = parsePortEntry(item);
+        for (const rawItem of flowListItems(inline)) {
+          const entry = parsePortEntry(resolveAnchor(rawItem, anchors));
           if (entry) service.entries.push(entry);
         }
         endPorts();
@@ -233,16 +258,20 @@ export function parseComposeServicePorts(composeText: string): ComposeServicePor
       continue;
     }
     if (itemIndent === -1) {
-      if (indent <= portsIndent) {
+      // A YAML sequence may sit at the same indent as its key (`ports:` then `- ...` on the
+      // same column), so a list item at or below the key sets the item indent instead of
+      // ending the list; anything else ends it.
+      if (line.trimStart().startsWith("-") && indent >= portsIndent) {
+        itemIndent = indent;
+      } else {
         endPorts();
         continue;
       }
-      itemIndent = indent;
     }
     if (indent !== itemIndent || !line.trimStart().startsWith("-")) continue;
     const item = scalarValue(line.trimStart().slice(1));
     if (!item) continue;
-    const entry = parsePortEntry(item);
+    const entry = parsePortEntry(resolveAnchor(item, anchors));
     if (entry) service.entries.push(entry);
   }
   return services;
@@ -322,7 +351,8 @@ const defaultReadFile: ReadComposeFile = (path) =>
 /** One service the importer planned, with the service.json it wrote or keeps. */
 export interface PlannedServiceWrite {
   name: string;
-  write?: { path: string };
+  /** The write path, plus the plan's action when known (`exists-kept` is never repaired). */
+  write?: { path: string; action?: ImportPlannedWrite["action"] };
 }
 
 /**
@@ -330,8 +360,8 @@ export interface PlannedServiceWrite {
  * range mapping, an entry for its container port that no non-range mapping to that port explains
  * is the rewritten mapping, so it goes (and the key goes when the list empties). The service's
  * `port` stays: it is the container port, routed, not published on 127.0.0.1. A service the plan
- * renamed is matched by its normalized name; one that cannot be matched, or whose manifest cannot
- * be read, is left alone. Best effort throughout: a failure leaves the file as the importer
+ * renamed is matched by its normalized name; one that cannot be matched, whose file the importer
+ * kept (`exists-kept`), or whose manifest cannot be read, is left alone. Best effort throughout: a failure leaves the file as the importer
  * wrote it. Returns the paths that changed.
  */
 export function syncImportedPortRanges(
@@ -359,6 +389,9 @@ export function syncImportedPortRanges(
   for (const planned of services) {
     const writePath = planned.write?.path;
     if (!writePath) continue;
+    // The importer kept this file as-is (`exists-kept`): it was not written by this run, so an
+    // extraPorts entry in it is the user's own mapping, not the importer's rewrite.
+    if (planned.write?.action === "exists-kept") continue;
     const parsed = byService.get(normalizeServiceName(planned.name));
     if (!parsed) continue;
     const ranges = parsed.entries.filter((entry) => entry.isRange);
