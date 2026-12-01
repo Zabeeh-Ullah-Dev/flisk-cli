@@ -12,12 +12,13 @@ import { packageRunnerError } from "../../utils/npx-invocation.js";
 import { getPackageVersion } from "../../utils/paths.js";
 import { buildForwardedImportArgs, importInvocation, TILTFILE_IMPORTER } from "./invocation.js";
 import { type ImportPlannedService, type ImportPlanSkip, parseImportPlan } from "./plan.js";
+import { syncImportedPortRanges } from "./port-ranges.js";
 import {
   type SkippedImportSource,
   skippedImportSources,
   skippedSourcesNotice,
 } from "./skipped-sources.js";
-import { formatCoverageBlock, importCoverageSummary } from "./summary.js";
+import { formatCoverageBlock, importCoverageSummary, importedFiles } from "./summary.js";
 import { checkCoreVersion } from "./version-gate.js";
 
 type SpawnFn = (command: string, args: string[], options: SpawnOptions) => ReturnType<typeof spawn>;
@@ -73,7 +74,16 @@ export function runImport(
       resolve(127);
     });
     child.on("close", (code) => {
-      if (code === 0) printCoverageBlock(args, stdout);
+      if (code === 0) {
+        printCoverageBlock(args, stdout);
+        // A Compose port range the importer rewrote to a single 127.0.0.1 port (#156): remove
+        // the rewritten mapping from the service.json files it wrote, so `flisk export compose`
+        // does not publish it. A dry run wrote nothing, so there is nothing to repair.
+        const dir = importDirArg(args);
+        if (dir) {
+          syncImportedPortRanges(parseImportPlan(stdout).services, dir, importedFiles(stdout));
+        }
+      }
       resolve(code ?? 1);
     });
   });
@@ -481,6 +491,9 @@ export async function executeImport(
         }
       }
       syncImportedManifestCommands(report.written);
+      if ("dir" in report) {
+        syncImportedPortRanges(report.services, report.dir, importedFiles(run.stdout));
+      }
       if ("dir" in report) {
         installImportAgentSkills(report.dir, {
           agentSkills: options.agentSkills,

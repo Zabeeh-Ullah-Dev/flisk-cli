@@ -2,12 +2,14 @@ import { Command } from "commander";
 export { compareSemver, type ParsedSemver, parseSemver } from "../utils/semver.js";
 export { buildForwardedImportArgs, IMPORT_PACKAGE, importInvocation, TILTFILE_IMPORTER, } from "./import/invocation.js";
 export { type ImportPlan, type ImportPlannedService, type ImportPlannedWrite, type ImportPlanSkip, parseImportPlan, } from "./import/plan.js";
+export type { ComposePortRange, PlannedServiceWrite } from "./import/port-ranges.js";
+export { parseComposePortRanges, syncImportedPortRanges } from "./import/port-ranges.js";
 export type { ImportDirCheck, ImportOptions, ImportReport, ImportRun, TiltfileImportReport, } from "./import/run.js";
 export { carryOverBuildCommand, checkImportDirArg, executeImport, importDirArg, importFailure, importReport, installImportAgentSkills, nonInteractiveRefusal, resolveImportOptions, runImport, runImportCaptured, syncImportedManifestCommands, } from "./import/run.js";
 export type { SkippedImportSource } from "./import/skipped-sources.js";
 export { findSkippedProcfiles, importTargetDir, skippedImportSources, skippedSourcesNotice, } from "./import/skipped-sources.js";
 export type { CoverageFinding, ImportCoverage } from "./import/summary.js";
-export { customNetworkNames, formatCoverageBlock, importCoverage, importCoverageSummary, importedFiles, networksFinding, } from "./import/summary.js";
+export { customNetworkNames, formatCoverageBlock, importCoverage, importCoverageSummary, importedFiles, networksFinding, portRangeFindings, } from "./import/summary.js";
 export { checkCoreVersion, isVersionAtLeast, MIN_CORE_VERSION, RECOMMENDED_CORE_VERSION, } from "./import/version-gate.js";
 export declare const composeCommand: Command;
 /**

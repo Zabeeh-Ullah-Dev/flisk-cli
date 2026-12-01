@@ -10,11 +10,12 @@ export { compareSemver, parseSemver } from "../utils/semver.js";
 export { buildForwardedImportArgs, IMPORT_PACKAGE, importInvocation, TILTFILE_IMPORTER, } from "./import/invocation.js";
 // The importer's printed plan, parsed into the structured fields of an import --json report.
 export { parseImportPlan, } from "./import/plan.js";
+export { parseComposePortRanges, syncImportedPortRanges } from "./import/port-ranges.js";
 // Execution and reporting.
 export { carryOverBuildCommand, checkImportDirArg, executeImport, importDirArg, importFailure, importReport, installImportAgentSkills, nonInteractiveRefusal, resolveImportOptions, runImport, runImportCaptured, syncImportedManifestCommands, } from "./import/run.js";
 export { findSkippedProcfiles, importTargetDir, skippedImportSources, skippedSourcesNotice, } from "./import/skipped-sources.js";
 // The coverage summary: what an import dropped, approximated or skipped by design.
-export { customNetworkNames, formatCoverageBlock, importCoverage, importCoverageSummary, importedFiles, networksFinding, } from "./import/summary.js";
+export { customNetworkNames, formatCoverageBlock, importCoverage, importCoverageSummary, importedFiles, networksFinding, portRangeFindings, } from "./import/summary.js";
 // Version gate: the minimum core an import may write on.
 export { checkCoreVersion, isVersionAtLeast, MIN_CORE_VERSION, RECOMMENDED_CORE_VERSION, } from "./import/version-gate.js";
 export const composeCommand = addYesOption(new Command("compose"))

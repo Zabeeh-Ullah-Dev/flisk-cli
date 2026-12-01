@@ -222,6 +222,152 @@ describe("non-interactive refusal", () => {
 });
 
 describe("executeImport --json envelope", () => {
+  // The Compose file from issue #156: three port-range forms plus the two the importer keeps.
+  const RANGED_COMPOSE = [
+    "services:",
+    "  ranged:",
+    "    image: nginx",
+    "    ports:",
+    '      - "3000-3002:80"',
+    "  ranged2:",
+    "    image: nginx",
+    "    ports:",
+    '      - "8000-8002:8000-8002"',
+    "  ranged3:",
+    "    image: nginx",
+    "    ports:",
+    '      - "127.0.0.1:3000-3002:80"',
+    "  good1:",
+    "    image: nginx",
+    "    ports:",
+    '      - "127.0.0.1:9100:9100"',
+    "  good2:",
+    "    image: nginx",
+    "    ports:",
+    '      - "${API_PORT:-9000}:9000"',
+    "",
+  ].join("\n");
+
+  // What the pinned importer prints for RANGED_COMPOSE (trimmed to the plan and wrote lines).
+  const RANGED_PLAN = [
+    "Found 5 service(s) and 0 job(s) in /tmp/probe",
+    "Read only: docker-compose.yml. Lines below name what was not translated.",
+    "",
+    "  ranged  (service)",
+    "    image:     nginx",
+    "    port:      80 (from Compose)",
+    "    proxy:     routed through Traefik",
+    "    write:     services/probe/ranged/service.json  [create]",
+    "    note:      published on 127.0.0.1 only: 80->80/tcp",
+    "",
+    "  ranged2  (service)",
+    "    image:     nginx",
+    "    port:      8000 (from Compose)",
+    "    proxy:     routed through Traefik",
+    "    write:     services/probe/ranged2/service.json  [create]",
+    "    note:      published on 127.0.0.1 only: 8000->8000/tcp",
+    "",
+    "  ranged3  (service)",
+    "    image:     nginx",
+    "    port:      80 (from Compose)",
+    "    proxy:     routed through Traefik",
+    "    write:     services/probe/ranged3/service.json  [create]",
+    "    note:      published on 127.0.0.1 only: 80->80/tcp",
+    "",
+    "  good1  (service)",
+    "    image:     nginx",
+    "    port:      9100 (from Compose)",
+    "    proxy:     routed through Traefik",
+    "    write:     services/probe/good1/service.json  [create]",
+    "    note:      published on 127.0.0.1 only: 9100->9100/tcp",
+    "",
+    "  good2  (service)",
+    "    image:     nginx",
+    "    port:      9000 (from Compose)",
+    "    proxy:     routed through Traefik",
+    "    write:     services/probe/good2/service.json  [create]",
+    "    note:      published as Compose wrote the host side: ${API_PORT:-9000}->9000/tcp",
+    "",
+    "Skipped / not fully imported:",
+    "  docker-compose.yml [compose]: restart not set for ranged, ranged2, ranged3, good1, good2: Flisk restarts them (unless-stopped), where Compose would not restart them after a crash or a reboot",
+    "",
+    "  wrote services/probe/ranged/service.json",
+    "  wrote services/probe/ranged2/service.json",
+    "  wrote services/probe/ranged3/service.json",
+    "  wrote services/probe/good1/service.json",
+    "  wrote services/probe/good2/service.json",
+    "",
+    "Wrote 5 service.json file(s).",
+    "",
+  ].join("\n");
+
+  it("names port ranges in coverage and removes the rewritten extraPorts entry (#156)", async () => {
+    const tmp = createTempDir();
+    fs.writeFileSync(path.join(tmp, "docker-compose.yml"), RANGED_COMPOSE);
+    const manifests: Record<string, Record<string, unknown>> = {
+      ranged: { appType: "bring-your-own", port: 80, extraPorts: [{ port: 80 }] },
+      ranged2: { appType: "bring-your-own", port: 8000, extraPorts: [{ port: 8000 }] },
+      ranged3: { appType: "bring-your-own", port: 80, extraPorts: [{ port: 80 }] },
+      good1: { appType: "bring-your-own", port: 9100, extraPorts: [{ port: 9100 }] },
+      good2: {
+        appType: "bring-your-own",
+        port: 9000,
+        extraPorts: [{ port: 9000, publish: "${API_PORT:-9000}" }],
+      },
+    };
+    for (const [service, manifest] of Object.entries(manifests)) {
+      const file = path.join(tmp, "services", "probe", service, "service.json");
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
+    }
+    const { spawnFn } = fakeSpawn({ code: 0, stdout: RANGED_PLAN });
+    mocks.spawn.mockImplementation(spawnFn);
+    const write = vi.spyOn(process.stdout, "write").mockImplementation((() => true) as never);
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const cwd = process.cwd();
+    process.chdir(tmp);
+    try {
+      await executeImport(["."], { json: true });
+      const envelope = JSON.parse(write.mock.calls.map((call) => String(call[0])).join("")) as {
+        data: { coverage?: { dropped: { label: string; anchor: string }[] } };
+      };
+      expect(envelope.data.coverage?.dropped).toEqual([
+        {
+          label:
+            'ranged: ports "3000-3002:80": host port ranges are not supported; publish one port or edit service.json',
+          anchor: "cov-port-ranges",
+        },
+        {
+          label:
+            'ranged2: ports "8000-8002:8000-8002": host port ranges are not supported; publish one port or edit service.json',
+          anchor: "cov-port-ranges",
+        },
+        {
+          label:
+            'ranged3: ports "127.0.0.1:3000-3002:80": host port ranges are not supported; publish one port or edit service.json',
+          anchor: "cov-port-ranges",
+        },
+      ]);
+      for (const service of ["ranged", "ranged2", "ranged3"]) {
+        const manifest = JSON.parse(
+          fs.readFileSync(path.join(tmp, "services", "probe", service, "service.json"), "utf-8"),
+        ) as Record<string, unknown>;
+        expect(manifest).not.toHaveProperty("extraPorts");
+      }
+      for (const service of ["good1", "good2"]) {
+        const manifest = JSON.parse(
+          fs.readFileSync(path.join(tmp, "services", "probe", service, "service.json"), "utf-8"),
+        ) as Record<string, unknown>;
+        expect(manifest.extraPorts).toEqual(manifests[service]?.extraPorts);
+      }
+    } finally {
+      write.mockRestore();
+      err.mockRestore();
+      process.chdir(cwd);
+      mocks.spawn.mockReset();
+    }
+  });
+
   it("carries the importer's plan as structured fields in data", async () => {
     const plan = [
       "Found 1 service(s) and 0 job(s) in /tmp/legacy",

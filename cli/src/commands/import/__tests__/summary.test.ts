@@ -87,6 +87,103 @@ networks:
   lychee:
 `;
 
+// The Compose file from issue #156: three port-range forms plus the two the importer keeps.
+const RANGED_COMPOSE = [
+  "services:",
+  "  ranged:",
+  "    image: nginx",
+  "    ports:",
+  '      - "3000-3002:80"',
+  "  ranged2:",
+  "    image: nginx",
+  "    ports:",
+  '      - "8000-8002:8000-8002"',
+  "  ranged3:",
+  "    image: nginx",
+  "    ports:",
+  '      - "127.0.0.1:3000-3002:80"',
+  "  good1:",
+  "    image: nginx",
+  "    ports:",
+  '      - "127.0.0.1:9100:9100"',
+  "  good2:",
+  "    image: nginx",
+  "    ports:",
+  '      - "${API_PORT:-9000}:9000"',
+  "",
+].join("\n");
+
+// What the pinned importer prints for RANGED_COMPOSE (trimmed): the range services get the
+// "published on 127.0.0.1 only" note and no skip line for the range.
+const RANGED_PLAN = [
+  "Found 5 service(s) and 0 job(s) in /tmp/probe",
+  "Read only: docker-compose.yml. Lines below name what was not translated.",
+  "",
+  "  .flisk/project.json  [create Flisk project]",
+  "",
+  "  ranged  (service)",
+  "    from:      docker-compose.yml [compose]",
+  "    image:     nginx",
+  "    port:      80 (from Compose)",
+  "    proxy:     routed through Traefik",
+  "    health:    / (assumed)",
+  "    write:     services/probe/ranged/service.json  [create]",
+  "    note:      health path / is assumed: no HTTP health path could be read from Compose. Traefik routes only while it answers 2xx or 3xx",
+  "    note:      published on 127.0.0.1 only: 80->80/tcp",
+  "",
+  "  ranged2  (service)",
+  "    from:      docker-compose.yml [compose]",
+  "    image:     nginx",
+  "    port:      8000 (from Compose)",
+  "    proxy:     routed through Traefik",
+  "    health:    / (assumed)",
+  "    write:     services/probe/ranged2/service.json  [create]",
+  "    note:      health path / is assumed: no HTTP health path could be read from Compose. Traefik routes only while it answers 2xx or 3xx",
+  "    note:      published on 127.0.0.1 only: 8000->8000/tcp",
+  "",
+  "  ranged3  (service)",
+  "    from:      docker-compose.yml [compose]",
+  "    image:     nginx",
+  "    port:      80 (from Compose)",
+  "    proxy:     routed through Traefik",
+  "    health:    / (assumed)",
+  "    write:     services/probe/ranged3/service.json  [create]",
+  "    note:      health path / is assumed: no HTTP health path could be read from Compose. Traefik routes only while it answers 2xx or 3xx",
+  "    note:      published on 127.0.0.1 only: 80->80/tcp",
+  "",
+  "  good1  (service)",
+  "    from:      docker-compose.yml [compose]",
+  "    image:     nginx",
+  "    port:      9100 (from Compose)",
+  "    proxy:     routed through Traefik",
+  "    health:    / (assumed)",
+  "    write:     services/probe/good1/service.json  [create]",
+  "    note:      health path / is assumed: no HTTP health path could be read from Compose. Traefik routes only while it answers 2xx or 3xx",
+  "    note:      published on 127.0.0.1 only: 9100->9100/tcp",
+  "",
+  "  good2  (service)",
+  "    from:      docker-compose.yml [compose]",
+  "    image:     nginx",
+  "    port:      9000 (from Compose)",
+  "    proxy:     routed through Traefik",
+  "    health:    / (assumed)",
+  "    write:     services/probe/good2/service.json  [create]",
+  "    note:      health path / is assumed: no HTTP health path could be read from Compose. Traefik routes only while it answers 2xx or 3xx",
+  "    note:      published as Compose wrote the host side: ${API_PORT:-9000}->9000/tcp",
+  "",
+  "Skipped / not fully imported:",
+  "  docker-compose.yml [compose]: restart not set for ranged, ranged2, ranged3, good1, good2: Flisk restarts them (unless-stopped), where Compose would not restart them after a crash or a reboot",
+  "",
+  "  wrote services/probe/ranged/service.json",
+  "  wrote services/probe/ranged2/service.json",
+  "  wrote services/probe/ranged3/service.json",
+  "  wrote services/probe/good1/service.json",
+  "  wrote services/probe/good2/service.json",
+  "",
+  "Wrote 5 service.json file(s).",
+  "",
+].join("\n");
+
 /** Runs `run` with `file` (the importer's "Read only" name) written into a fresh temp dir. */
 async function withComposeDir<T>(
   file: string,
@@ -216,6 +313,42 @@ describe("import coverage summary (#3108)", () => {
     expect(formatCoverageBlock(coverage)).toBe("");
   });
 
+  it("names Compose port ranges as dropped, with the issue's skip text (#156)", async () => {
+    await withComposeDir("docker-compose.yml", RANGED_COMPOSE, (dir) => {
+      const coverage = importCoverageSummary(RANGED_PLAN, { dir });
+      expect(coverage.dropped).toEqual([
+        {
+          label:
+            'ranged: ports "3000-3002:80": host port ranges are not supported; publish one port or edit service.json',
+          anchor: "cov-port-ranges",
+        },
+        {
+          label:
+            'ranged2: ports "8000-8002:8000-8002": host port ranges are not supported; publish one port or edit service.json',
+          anchor: "cov-port-ranges",
+        },
+        {
+          label:
+            'ranged3: ports "127.0.0.1:3000-3002:80": host port ranges are not supported; publish one port or edit service.json',
+          anchor: "cov-port-ranges",
+        },
+      ]);
+      expect(coverage.byDesign).toEqual([
+        {
+          label:
+            "restart not set for ranged, ranged2, ranged3, good1, good2: Flisk restarts them (unless-stopped), where Compose would not restart them after a crash or a reboot",
+          anchor: "cov-no-restart",
+        },
+      ]);
+      expect(coverage.approximated).toHaveLength(5);
+      const block = formatCoverageBlock(coverage);
+      expect(block).toContain(
+        'ports "3000-3002:80": host port ranges are not supported; publish one port or edit service.json',
+      );
+      expect(block).toContain("docs/project/ADOPTER-COVERAGE.md#cov-port-ranges");
+    });
+  });
+
   it("leaves informational lines out of the summary", () => {
     const plan = [
       "  api  (service)",
@@ -291,6 +424,52 @@ describe("runImport prints the summary", () => {
       expect(teed).toBe(clean);
       expect(logged).toBe("");
     });
+  });
+
+  it("repairs the ranged service.json on the terminal path too (#156)", async () => {
+    const dir = createTempDir();
+    fs.writeFileSync(path.join(dir, "docker-compose.yml"), RANGED_COMPOSE);
+    const manifests: Record<string, Record<string, unknown>> = {
+      ranged: { appType: "bring-your-own", port: 80, extraPorts: [{ port: 80 }] },
+      ranged2: { appType: "bring-your-own", port: 8000, extraPorts: [{ port: 8000 }] },
+      ranged3: { appType: "bring-your-own", port: 80, extraPorts: [{ port: 80 }] },
+      good1: { appType: "bring-your-own", port: 9100, extraPorts: [{ port: 9100 }] },
+      good2: {
+        appType: "bring-your-own",
+        port: 9000,
+        extraPorts: [{ port: 9000, publish: "${API_PORT:-9000}" }],
+      },
+    };
+    for (const [service, manifest] of Object.entries(manifests)) {
+      const file = path.join(dir, "services", "probe", service, "service.json");
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
+    }
+    const cwd = process.cwd();
+    process.chdir(dir);
+    try {
+      const { code, logged } = await runThroughImport(".", RANGED_PLAN);
+      expect(code).toBe(0);
+      expect(logged).toContain(
+        'ports "3000-3002:80": host port ranges are not supported; publish one port or edit service.json',
+      );
+      expect(logged).toContain("docs/project/ADOPTER-COVERAGE.md#cov-port-ranges");
+      for (const service of ["ranged", "ranged2", "ranged3"]) {
+        const manifest = JSON.parse(
+          fs.readFileSync(path.join(dir, "services", "probe", service, "service.json"), "utf-8"),
+        ) as Record<string, unknown>;
+        expect(manifest).not.toHaveProperty("extraPorts");
+      }
+      for (const service of ["good1", "good2"]) {
+        const manifest = JSON.parse(
+          fs.readFileSync(path.join(dir, "services", "probe", service, "service.json"), "utf-8"),
+        ) as Record<string, unknown>;
+        expect(manifest.extraPorts).toEqual(manifests[service]?.extraPorts);
+      }
+    } finally {
+      process.chdir(cwd);
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

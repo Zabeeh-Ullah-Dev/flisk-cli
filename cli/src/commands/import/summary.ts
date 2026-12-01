@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { parseComposePortRanges } from "./port-ranges.js";
 
 /** One line of the import coverage summary: a Compose feature that did not translate exactly. */
 export interface CoverageFinding {
@@ -27,6 +28,7 @@ const FEATURE_ANCHORS: ReadonlyArray<readonly [RegExp, string]> = [
   [/container_name/, "cov-container-name"],
   [/deploy\.resources\.reservations/, "cov-deploy-resources-reservations"],
   [/^restart not set for /, "cov-no-restart"],
+  [/host port ranges are not supported/, "cov-port-ranges"],
   [/it is outside the project\b/, "cov-outside-project"],
 ];
 
@@ -238,9 +240,40 @@ export function importCoverageSummary(
 ): ImportCoverage {
   const coverage = importCoverage(importerStdout);
   if (!options.dir) return coverage;
-  const finding = networksFinding(options.dir, importedFiles(importerStdout), options.readFile);
+  const files = importedFiles(importerStdout);
+  const finding = networksFinding(options.dir, files, options.readFile);
   if (finding) coverage.approximated.unshift(finding);
+  coverage.dropped.push(...portRangeFindings(options.dir, files, options.readFile));
   return coverage;
+}
+
+/**
+ * The Compose port ranges (#156) a file declares, each as a dropped finding: the importer
+ * rewrites the range to a single 127.0.0.1 port with no skip line, so the summary names it with
+ * the skip text the importer would have printed. Read from the Compose file like the networks
+ * finding, because the plan never mentions the range.
+ */
+export function portRangeFindings(
+  dir: string,
+  files: string[],
+  readFile: (path: string) => string | null = (path) =>
+    existsSync(path) ? readFileSync(path, "utf-8") : null,
+): CoverageFinding[] {
+  const findings: CoverageFinding[] = [];
+  const seen = new Set<string>();
+  for (const file of files) {
+    const text = readFile(join(dir, file));
+    if (!text) continue;
+    for (const range of parseComposePortRanges(text)) {
+      const label =
+        `${range.service}: ports "${range.raw}": host port ranges are not supported; ` +
+        "publish one port or edit service.json";
+      if (seen.has(label)) continue;
+      seen.add(label);
+      findings.push({ label, anchor: "cov-port-ranges" });
+    }
+  }
+  return findings;
 }
 
 /**

@@ -22,6 +22,10 @@ export {
   type ImportPlanSkip,
   parseImportPlan,
 } from "./import/plan.js";
+// Compose port ranges the importer rewrites to a single 127.0.0.1 port (#156): parsed out of the
+// Compose file so the import can name them and remove the rewritten mapping.
+export type { ComposePortRange, PlannedServiceWrite } from "./import/port-ranges.js";
+export { parseComposePortRanges, syncImportedPortRanges } from "./import/port-ranges.js";
 export type {
   ImportDirCheck,
   ImportOptions,
@@ -63,6 +67,7 @@ export {
   importCoverageSummary,
   importedFiles,
   networksFinding,
+  portRangeFindings,
 } from "./import/summary.js";
 // Version gate: the minimum core an import may write on.
 export {

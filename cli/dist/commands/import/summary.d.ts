@@ -38,6 +38,13 @@ export declare function importCoverageSummary(importerStdout: string, options?: 
     readFile?: (path: string) => string | null;
 }): ImportCoverage;
 /**
+ * The Compose port ranges (#156) a file declares, each as a dropped finding: the importer
+ * rewrites the range to a single 127.0.0.1 port with no skip line, so the summary names it with
+ * the skip text the importer would have printed. Read from the Compose file like the networks
+ * finding, because the plan never mentions the range.
+ */
+export declare function portRangeFindings(dir: string, files: string[], readFile?: (path: string) => string | null): CoverageFinding[];
+/**
  * The one block `flisk import` prints after the plan (#3108): each finding with the anchor of
  * its row in docs/project/ADOPTER-COVERAGE.md. Empty when nothing was dropped, approximated or
  * skipped by design.
