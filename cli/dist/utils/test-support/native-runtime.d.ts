@@ -98,6 +98,10 @@ declare const native: {
     runNativeUp(input: nativeUp.NativeUpInput): Promise<void>;
     expectBackendScaffold: typeof testSupport.expectBackendScaffold;
     expectServiceGitignore: typeof testSupport.expectServiceGitignore;
+    BUILD_CONTEXT_COMPOSE: string;
+    BUILD_CONTEXT_SERVICE_MANIFESTS: Record<string, Record<string, unknown>>;
+    buildContextPlan: typeof testSupport.buildContextPlan;
+    writeBuildContextServiceManifests: typeof testSupport.writeBuildContextServiceManifests;
     cleanEnv: typeof testSupport.cleanEnv;
     runCompletionCommand: typeof testSupport.runCompletionCommand;
     compareConfigModels: typeof testSupport.compareConfigModels;

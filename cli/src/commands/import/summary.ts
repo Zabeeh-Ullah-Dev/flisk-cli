@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { missingBuildContextFindings } from "./build-contexts.js";
+import { parseImportPlan } from "./plan.js";
 import { parseComposePortRanges } from "./port-ranges.js";
 
 /** One line of the import coverage summary: a Compose feature that did not translate exactly. */
@@ -29,6 +31,7 @@ const FEATURE_ANCHORS: ReadonlyArray<readonly [RegExp, string]> = [
   [/deploy\.resources\.reservations/, "cov-deploy-resources-reservations"],
   [/^restart not set for /, "cov-no-restart"],
   [/host port ranges are not supported/, "cov-port-ranges"],
+  [/build context .* does not exist|Dockerfile .* not found in build context/, "cov-build-context"],
   [/it is outside the project\b/, "cov-outside-project"],
 ];
 
@@ -244,6 +247,9 @@ export function importCoverageSummary(
   const finding = networksFinding(options.dir, files, options.readFile);
   if (finding) coverage.approximated.unshift(finding);
   coverage.dropped.push(...portRangeFindings(options.dir, files, options.readFile));
+  coverage.dropped.push(
+    ...missingBuildContextFindings(parseImportPlan(importerStdout).services, options.dir),
+  );
   return coverage;
 }
 

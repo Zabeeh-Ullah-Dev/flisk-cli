@@ -37,6 +37,7 @@ The *Linux amd64 CI* column marks repositories also run on Linux amd64 CI (`nigh
 | `ports` with `${VAR:-d}` host side | `extraPorts` `publish` | 1.4.26 | yes | tubehaus, EDDI | covered |
 | `ports` with a variable and no default | `extraPorts` `publish` | 1.4.29 | yes | any-sync | tested, limit: the container port stays literal |
 | <a id="cov-port-ranges"></a>`ports` with a host or container port range (`"3000-3002:80"`) | none; the rewritten mapping is removed | main (unreleased) | dropped with a note | none yet | open: host port ranges are not carried over (issue #156); publish one port or edit service.json |
+| <a id="cov-build-context"></a>`build` with a context directory or Dockerfile that does not exist | none; the dangling build fields are removed | main (unreleased) | dropped with a note | none yet | open: a missing build context is still claimed with a Dockerfile (issue #184); create the directory and Dockerfile or drop the build |
 | named volumes | `volumes` | 1.4.24 | yes | all | covered |
 | volume with its own Docker name | `volumes[].name` | 1.4.27 | yes | nosia, Lychee, pl_mail | covered |
 | bind mounts inside the project | `volumes` (relative path) | 1.4.24 | yes | Lychee | covered |

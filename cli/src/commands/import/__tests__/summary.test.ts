@@ -14,6 +14,8 @@ vi.mock("node:child_process", async (importOriginal) => ({
 }));
 
 import {
+  BUILD_CONTEXT_COMPOSE,
+  buildContextPlan,
   createTempDir,
   fakeSpawn,
   RANGED_COMPOSE,
@@ -260,6 +262,30 @@ describe("import coverage summary (#3108)", () => {
         'ports "3000-3002:80": host port ranges are not supported; publish one port or edit service.json',
       );
       expect(block).toContain("docs/project/ADOPTER-COVERAGE.md#cov-port-ranges");
+    });
+  });
+
+  it("names missing build contexts as dropped, with the missing path (#184)", async () => {
+    await withComposeDir("docker-compose.yml", BUILD_CONTEXT_COMPOSE, (dir) => {
+      // `api/` is there but holds no Dockerfile; `sub/` holds one; `nodir/` is absent.
+      fs.mkdirSync(path.join(dir, "api"));
+      fs.mkdirSync(path.join(dir, "sub"));
+      fs.writeFileSync(path.join(dir, "sub", "Dockerfile"), "FROM nginx\n");
+      const coverage = importCoverageSummary(buildContextPlan(), { dir });
+      expect(coverage.dropped).toEqual([
+        {
+          label: 'web: build context "nodir" does not exist; build is not imported',
+          anchor: "cov-build-context",
+        },
+        {
+          label:
+            'api: Dockerfile "Dockerfile" not found in build context "api"; Dockerfile is not imported',
+          anchor: "cov-build-context",
+        },
+      ]);
+      const block = formatCoverageBlock(coverage);
+      expect(block).toContain('build context "nodir" does not exist');
+      expect(block).toContain("docs/project/ADOPTER-COVERAGE.md#cov-build-context");
     });
   });
 

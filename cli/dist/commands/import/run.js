@@ -9,6 +9,7 @@ import { JsonCommandError, runJsonCommand } from "../../utils/json-command.js";
 import { nativeWindowsImportNotice } from "../../utils/native-windows.js";
 import { packageRunnerError } from "../../utils/npx-invocation.js";
 import { getPackageVersion } from "../../utils/paths.js";
+import { syncImportedBuildContexts } from "./build-contexts.js";
 import { buildForwardedImportArgs, importInvocation, TILTFILE_IMPORTER } from "./invocation.js";
 import { parseImportPlan } from "./plan.js";
 import { syncImportedPortRanges } from "./port-ranges.js";
@@ -69,7 +70,11 @@ export function runImport(args, spawnFn = spawn, getVersionFn = getPackageVersio
                 // does not publish it. A dry run wrote nothing, so there is nothing to repair.
                 const dir = importDirArg(args);
                 if (dir && !args.includes("--dry-run")) {
-                    syncImportedPortRanges(parseImportPlan(stdout).services, dir, importedFiles(stdout));
+                    const services = parseImportPlan(stdout).services;
+                    syncImportedPortRanges(services, dir, importedFiles(stdout));
+                    // A build context the importer claimed with a Dockerfile that is not on disk (#184):
+                    // strip the dangling build fields from the service.json files it wrote.
+                    syncImportedBuildContexts(services, dir);
                 }
             }
             resolve(code ?? 1);
@@ -377,6 +382,7 @@ export async function executeImport(args, options = {}, commandName = "flisk imp
             // A dry run wrote nothing, so there is nothing to repair.
             if ("dir" in report && !report.dryRun) {
                 syncImportedPortRanges(report.services, report.dir, importedFiles(run.stdout));
+                syncImportedBuildContexts(report.services, report.dir);
             }
             if ("dir" in report) {
                 installImportAgentSkills(report.dir, {

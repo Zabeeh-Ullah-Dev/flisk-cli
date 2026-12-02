@@ -7,6 +7,7 @@ import { TILTFILE_IMPORTER } from "./import/invocation.js";
 import { executeImport, resolveImportOptions } from "./import/run.js";
 // Shared semver helpers (utils/semver.ts); re-exported so this module's public surface is unchanged.
 export { compareSemver, parseSemver } from "../utils/semver.js";
+export { findMissingBuildContexts, missingBuildContextFindings, syncImportedBuildContexts, } from "./import/build-contexts.js";
 // Invocation contract: the pinned flisk-import package and the CLI flag bridge to it.
 export { buildForwardedImportArgs, IMPORT_PACKAGE, importInvocation, TILTFILE_IMPORTER, } from "./import/invocation.js";
 // The importer's printed plan, parsed into the structured fields of an import --json report.

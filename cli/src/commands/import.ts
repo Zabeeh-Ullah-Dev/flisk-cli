@@ -8,6 +8,14 @@ import { executeImport, type ImportOptions, resolveImportOptions } from "./impor
 
 // Shared semver helpers (utils/semver.ts); re-exported so this module's public surface is unchanged.
 export { compareSemver, type ParsedSemver, parseSemver } from "../utils/semver.js";
+// Build contexts the importer claims with a Dockerfile that is not on disk (#184): checked
+// against the filesystem so the import can name them and strip the dangling fields.
+export type { MissingBuildContext, PlannedServiceBuildWrite } from "./import/build-contexts.js";
+export {
+  findMissingBuildContexts,
+  missingBuildContextFindings,
+  syncImportedBuildContexts,
+} from "./import/build-contexts.js";
 // Invocation contract: the pinned flisk-import package and the CLI flag bridge to it.
 export {
   buildForwardedImportArgs,
