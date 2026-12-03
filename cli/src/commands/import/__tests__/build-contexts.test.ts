@@ -1,6 +1,9 @@
 // Copyright (c) 2026 Flisk Landscape contributors
 // SPDX-License-Identifier: MIT
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { createTempDir } from "../../../test-support/index.js";
 import {
   findMissingBuildContexts,
   missingBuildContextFindings,
@@ -26,8 +29,12 @@ function plannedService(
 
 /** A fake filesystem: the directories and files that exist, by absolute path. */
 function fakeStat(existing: { dirs?: string[]; files?: string[] }) {
-  const dirs = new Set(existing.dirs ?? []);
-  const files = new Set(existing.files ?? []);
+  // The code under test resolves paths with Node's platform path API
+  // (resolve/join), so fixture keys must be normalised the same way: a literal
+  // POSIX key never matches a Windows lookup such as `C:\tmp\g\api`, and every
+  // present context was reported missing on Windows (#184 review).
+  const dirs = new Set((existing.dirs ?? []).map((entry) => resolve(entry)));
+  const files = new Set((existing.files ?? []).map((entry) => resolve(entry)));
   return (path: string) => {
     if (dirs.has(path)) return { isDirectory: () => true, isFile: () => false };
     if (files.has(path)) return { isDirectory: () => false, isFile: () => true };
@@ -85,6 +92,21 @@ describe("findMissingBuildContexts (#184)", () => {
         dirs: ["/tmp/g", "/tmp/g/api"],
         files: ["/tmp/g/api/Dockerfile", "/tmp/g/Dockerfile"],
       }),
+    );
+    expect(missing).toEqual([]);
+  });
+
+  it("is silent for a real present context and Dockerfile, on the platform's own paths", () => {
+    const dir = createTempDir("flisk-build-context-");
+    mkdirSync(join(dir, "api"));
+    writeFileSync(join(dir, "api", "Dockerfile"), "FROM node:22\n");
+    writeFileSync(join(dir, "Dockerfile"), "FROM node:22\n");
+    const missing = findMissingBuildContexts(
+      [
+        plannedService("web", { context: "api", dockerfile: "Dockerfile" }),
+        plannedService("other", { context: ".", dockerfile: "Dockerfile" }),
+      ],
+      dir,
     );
     expect(missing).toEqual([]);
   });
