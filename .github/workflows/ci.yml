@@ -182,6 +182,9 @@ jobs:
         run: bash tests/e2e/static/skills-and-docs.sh
       - if: ${{ !cancelled() }}
         run: node --test scripts/docs/tabs.test.mjs scripts/docs/fit.test.mjs scripts/docs/llms-demo-links.test.mjs scripts/sync-llms-demos.test.mjs scripts/agent-plugin.test.mjs scripts/contributor-merged.test.mjs scripts/check-adopters.test.mjs
+      # The active/disabled workflow lists in .github/workflows-disabled/README.md must match the directories (#235).
+      - if: ${{ !cancelled() }}
+        run: node scripts/check-workflows-readme.mjs
       # Only when the table itself changed: the rows are checked against the npm registry and their links (#490).
       - name: Validate ADOPTERS.md rows
         if: ${{ !cancelled() && needs.changes.outputs.adopters == 'true' }}
