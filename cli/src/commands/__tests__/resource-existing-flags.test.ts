@@ -147,4 +147,47 @@ describe("re-running resource on an existing resource (#178)", () => {
     expect(result.status, result.stdout).toBeUndefined();
     expect(JSON.parse(result.stdout).data.action).toBe("registered");
   });
+
+  // The CLI regression this suite guards: a Python backend records no framework, so the
+  // command's inferred default (Hono) must not be judged as a conflicting user choice.
+  it("still re-registers an existing Python backend unchanged with no flags", async () => {
+    const projectRoot = projectWithService("main", "api1", {
+      appType: "backend",
+      type: "backend",
+      stack: "main",
+      port: 4000,
+      language: "python",
+    });
+
+    const result = await runResource(
+      ["api1", "--type", "backend", "--stack", "main", "--yes", "--json"],
+      projectRoot,
+    );
+
+    expect(result.status, result.stdout).toBeUndefined();
+    expect(JSON.parse(result.stdout).data.action).toBe("registered");
+    const manifest = JSON.parse(readManifest(projectRoot, "main", "api1").toString("utf8"));
+    expect(manifest).toMatchObject({ appType: "backend", language: "python" });
+    expect(manifest.framework).toBeUndefined();
+  });
+
+  it("does not treat the resolved default framework as a conflict on an existing frontend", async () => {
+    const projectRoot = projectWithService("main", "web", {
+      appType: "frontend",
+      type: "frontend",
+      stack: "main",
+      port: 3000,
+      framework: "vue",
+    });
+
+    const result = await runResource(
+      ["web", "--type", "frontend", "--stack", "main", "--yes", "--json"],
+      projectRoot,
+    );
+
+    expect(result.status, result.stdout).toBeUndefined();
+    expect(JSON.parse(result.stdout).data.action).toBe("registered");
+    const manifest = JSON.parse(readManifest(projectRoot, "main", "web").toString("utf8"));
+    expect(manifest).toMatchObject({ appType: "frontend", framework: "vue" });
+  });
 });

@@ -1473,8 +1473,20 @@ export const resourceCommand = addResourceListHint(addYesOption(new Command("res
                 : existingAppType === "frontend"
                     ? DEFAULT_FRONTEND_FRAMEWORK
                     : undefined;
-        const requestedFramework = frameworkOption === undefined ? undefined : scaffoldFrameworkId?.toLowerCase();
-        const frameworkConflict = requestedFramework !== undefined &&
+        // Only a framework or language the caller typed is judged. Without the flag the command
+        // resolves the scaffold's default (React for a frontend, Hono for a Bun backend); that
+        // default is not a user choice and must not conflict with what the manifest records.
+        const requestedFramework = frameworkOption === undefined
+            ? undefined
+            : (scaffoldFrameworkId ?? frameworkOption).toLowerCase();
+        // A folder explicitly adopted with --path/--resource-path/--register-existing keeps the
+        // runtime its service.json records (see resource-dry-run.test.ts "reports the preserved
+        // runtime"); only re-registering the resource by name must refuse a flag it would drop (#178).
+        const adoptsExistingFolder = options.path !== undefined ||
+            options.resourcePath !== undefined ||
+            options.registerExisting === true;
+        const frameworkConflict = !adoptsExistingFolder &&
+            requestedFramework !== undefined &&
             (existingFramework === undefined || requestedFramework !== existingFramework);
         // Likewise a missing backend language has always meant Bun.
         const existingLanguage = typeof existingRegistrationManifest?.language === "string"
@@ -1483,7 +1495,8 @@ export const resourceCommand = addResourceListHint(addYesOption(new Command("res
                 ? DEFAULT_BACKEND_LANGUAGE
                 : undefined;
         const requestedLanguage = options.language === undefined ? undefined : backendLanguage?.id.toLowerCase();
-        const languageConflict = requestedLanguage !== undefined &&
+        const languageConflict = !adoptsExistingFolder &&
+            requestedLanguage !== undefined &&
             (existingLanguage === undefined || requestedLanguage !== existingLanguage);
         if (shouldRegisterExisting &&
             hasServiceJson &&
