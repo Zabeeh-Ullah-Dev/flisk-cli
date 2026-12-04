@@ -150,7 +150,7 @@ describe("--base-path validation", () => {
     async function runFreshResource(
       args: string[],
       options: { isTTY?: boolean } = {},
-    ): Promise<{ exitCode: number | undefined; errorText: string }> {
+    ): Promise<{ exitCode: number | undefined; errorText: string; logText: string }> {
       vi.resetModules();
       const { resourceCommand } = await import("../../commands/resource.js");
       clearDiscoveryCache();
@@ -159,7 +159,14 @@ describe("--base-path validation", () => {
       const errorSpy = vi.spyOn(console, "error").mockImplementation((...parts: unknown[]) => {
         errors.push(parts.map(String).join(" "));
       });
-      const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+      const logs: string[] = [];
+      const logSpy = vi.spyOn(console, "log").mockImplementation((...parts: unknown[]) => {
+        logs.push(parts.map(String).join(" "));
+      });
+      const stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation((chunk: unknown) => {
+        logs.push(String(chunk));
+        return true;
+      });
       const { exit } = captureExit();
       const originalTTY = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
       if (options.isTTY !== undefined) {
@@ -187,9 +194,10 @@ describe("--base-path validation", () => {
         }
         errorSpy.mockRestore();
         logSpy.mockRestore();
+        stdoutSpy.mockRestore();
         exit.mockRestore();
       }
-      return { exitCode, errorText: errors.join("\n") };
+      return { exitCode, errorText: errors.join("\n"), logText: logs.join("\n") };
     }
 
     async function createFrontend(name: string, basePath: string): Promise<string> {
@@ -385,6 +393,31 @@ describe("--base-path validation", () => {
       expect(exitCode, errorText).toBeUndefined();
       expect(JSON.parse(readFileSync(serviceJsonPath, "utf-8")).basePath).toBe("/keep-me");
       expectVerifiable(serviceJsonPath);
+    });
+
+    it("reports the preserved existing basePath in the registration JSON when --base-path is omitted", async () => {
+      writeExistingManifest("services/main/w3", {
+        appName: "w3",
+        appType: "frontend",
+        stack: "main",
+        port: 3000,
+        basePath: "/shop",
+      });
+      const { exitCode, errorText, logText } = await runFreshResource([
+        "w3",
+        "--type",
+        "frontend",
+        "--stack",
+        "main",
+        "--path",
+        "services/main/w3",
+        "--json",
+        "--yes",
+      ]);
+      expect(exitCode, errorText).toBeUndefined();
+      const out = JSON.parse(logText.slice(logText.indexOf("{")));
+      expect(out.data.action).toBe("registered");
+      expect(out.data.basePath).toBe("/shop");
     });
 
     it("rejects an invalid --base-path during registration without modifying service.json or prompting", async () => {

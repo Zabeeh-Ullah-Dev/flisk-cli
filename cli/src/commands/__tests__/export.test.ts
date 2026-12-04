@@ -1,6 +1,9 @@
 // Copyright (c) 2026 Flisk Landscape contributors
 // SPDX-License-Identifier: MIT
 import { EventEmitter } from "node:events";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, sep } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -12,13 +15,16 @@ vi.mock("node:child_process", async (importOriginal) => ({
   spawn: (...args: unknown[]) => mocks.spawn(...args),
 }));
 
-import { createTempDir, npxArgs, runCommandInProcess } from "../../test-support/index.js";
+import { createTempProject, npxArgs, runCommandInProcess } from "../../test-support/index.js";
 import { itSelectsPackageRunner } from "../../test-support/runner-selection.js";
+import { findProjectRoot } from "../../utils/paths.js";
 import {
   buildForwardedExportArgs,
+  canonicalDir,
   EXPORT_PACKAGE,
   exportCommand,
   exportInvocation,
+  exportProjectDir,
   runExport,
 } from "../export.js";
 
@@ -93,6 +99,50 @@ describe("flisk export", () => {
     expect(inv.args).toEqual(["--yes", "./local.tgz", "render"]);
   });
 
+  it("finds the project directory of an export target, skipping option values", () => {
+    expect(exportProjectDir(["render"], "/cwd")).toBe("/cwd");
+    expect(exportProjectDir(["render", "--resource", "api", "--out", "o"], "/cwd")).toBe("/cwd");
+    expect(exportProjectDir(["compose", "--check", "sub"], "/cwd")).toMatch(/[\\/]cwd[\\/]sub$/);
+    expect(exportProjectDir(["render", "--help"], "/cwd")).toBeNull();
+    expect(exportProjectDir([], "/cwd")).toBeNull();
+    expect(exportProjectDir(["bogus"], "/cwd")).toBeNull();
+  });
+
+  it("resolves a symlink to a project subdirectory before looking for the project", () => {
+    const project = realpathSync(createTempProject());
+    const sub = join(project, "services", "api");
+    mkdirSync(sub, { recursive: true });
+    const outside = realpathSync(mkdtempSync(join(tmpdir(), "flisk-export-link-")));
+    const link = join(outside, "api-link");
+    try {
+      symlinkSync(sub, link, "junction");
+      expect(findProjectRoot(link)).toBeNull();
+      expect(findProjectRoot(canonicalDir(link))).toBe(project);
+      const missing = join(outside, "missing");
+      expect(canonicalDir(missing)).toBe(missing);
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it("follows a symlink before applying a `..` in the project directory argument", () => {
+    const project = realpathSync(createTempProject());
+    const sub = join(project, "services", "api");
+    mkdirSync(sub, { recursive: true });
+    const outside = realpathSync(mkdtempSync(join(tmpdir(), "flisk-export-dotdot-")));
+    const link = join(outside, "api-link");
+    try {
+      symlinkSync(sub, link, "junction");
+      const dir = exportProjectDir(["render", `${link}${sep}..`], outside);
+      expect(dir).toBe(join(project, "services"));
+      expect(findProjectRoot(canonicalDir(dir as string))).toBe(project);
+      const relative = exportProjectDir(["render", `api-link${sep}..`], outside);
+      expect(relative).toBe(join(project, "services"));
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
   it("passes --dry-run through once", () => {
     expect(buildForwardedExportArgs(["render"], { dryRun: true })).toEqual(["render", "--dry-run"]);
     expect(buildForwardedExportArgs(["render", "--dry-run"], { dryRun: true })).toEqual([
@@ -103,7 +153,7 @@ describe("flisk export", () => {
   });
 
   it("runs the command through npx with the terminal and its arguments", async () => {
-    const dir = createTempDir();
+    const dir = createTempProject();
     mocks.spawn.mockImplementation(fakeSpawn({ code: 0 }).spawnFn);
     const result = await runCommandInProcess(
       exportCommand,

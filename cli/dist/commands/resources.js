@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: MIT
 import chalk from "chalk";
 import { Command, Option } from "commander";
-import { isResourceCreateType } from "../types/index.js";
+import { DATABASE_RESOURCE_TYPE, INFERENCE_RESOURCE_TYPE, isResourceCreateType, RESOURCE_FILTER_TYPE_VALUES, } from "../types/index.js";
 import { attachNoPositionalHint } from "../utils/command-helpers.js";
-import { VALID_RESOURCE_TYPES } from "../utils/constants.js";
+import { BRING_YOUR_OWN_TYPE } from "../utils/constants.js";
 import { createDiscoveryContext } from "../utils/discovery-context.js";
 import { errorFactories, FliskError, requireProjectRoot, runCommand } from "../utils/errors.js";
 import { formatCount, showAllSatisfyCondition, showDetail, showEmptyState, showStep, } from "../utils/formatting.js";
+import { INFRA_PRESETS, isInfraFramework, isPresetResourceType } from "../utils/infra-presets.js";
 import { createMachineEnvelope, writeMachineError } from "../utils/machine-output.js";
 import { isNativeService } from "../utils/native-service.js";
 import { findProjectRoot } from "../utils/paths.js";
@@ -16,17 +17,33 @@ import { relativeResourceFolder, relativeResourceManifest, } from "../utils/reso
 import { applyServiceLocalOverrides } from "../utils/service-local-overrides.js";
 import { skippedServiceFiles, stackExists } from "../utils/services.js";
 import { includes } from "../utils/validation.js";
+function matchesResourceType(resource, filter) {
+    const storedType = resource.config?.appType ?? resource.type;
+    if (storedType === filter)
+        return true;
+    if (storedType !== BRING_YOUR_OWN_TYPE)
+        return false;
+    if (filter === "byo")
+        return true;
+    if (filter === INFERENCE_RESOURCE_TYPE) {
+        // The inference preset provides this URL even when its image, port, or health path is customized.
+        return Object.hasOwn(resource.config?.provides ?? {}, "OPENAI_BASE_URL");
+    }
+    if (filter === DATABASE_RESOURCE_TYPE || isPresetResourceType(filter)) {
+        const framework = resource.config?.framework;
+        return isInfraFramework(framework) && INFRA_PRESETS[framework].type === filter;
+    }
+    return false;
+}
 export async function runResourcesList(options) {
     const action = async () => {
         const projectRoot = options.json ? findProjectRoot() : requireProjectRoot();
         if (!projectRoot) {
             writeMachineError(errorFactories.notInProject());
         }
-        if (options.type !== undefined && !includes(VALID_RESOURCE_TYPES, options.type)) {
+        if (options.type !== undefined && !includes(RESOURCE_FILTER_TYPE_VALUES, options.type)) {
             throw new FliskError(`Invalid resource type "${options.type}"`, [
-                options.type === "queue" || options.type === "inference"
-                    ? `Resources created with --type ${options.type} are saved as bring-your-own resources: flisk resources --type bring-your-own`
-                    : `Valid types: ${VALID_RESOURCE_TYPES.join(", ")}`,
+                `Valid types: ${RESOURCE_FILTER_TYPE_VALUES.join(", ")}`,
             ]);
         }
         const discovery = createDiscoveryContext();
@@ -53,8 +70,9 @@ export async function runResourcesList(options) {
                 return;
             }
         }
-        if (options.type !== undefined) {
-            resources = resources.filter((resource) => (resource.config?.appType ?? resource.type) === options.type);
+        const filter = options.type;
+        if (filter !== undefined) {
+            resources = resources.filter((resource) => matchesResourceType(resource, filter));
         }
         if (options.json) {
             const data = resources.map((resource) => ({

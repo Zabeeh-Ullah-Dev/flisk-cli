@@ -6,11 +6,15 @@
  * export scope agreed in AGENTS.md, "Local-only by default").
  */
 import { spawn } from "node:child_process";
+import { realpathSync } from "node:fs";
+import { isAbsolute, resolve, sep } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { stripVTControlCharacters } from "node:util";
 import { Command } from "commander";
 import pkg from "../../package.json" with { type: "json" };
+import { errorFactories } from "../utils/errors.js";
 import { findPackageRunner, packageRunnerError, packageRunnerInvocation, safePackageSpec, } from "../utils/npx-invocation.js";
+import { findProjectRoot } from "../utils/paths.js";
 /**
  * The generators live in their own repo (flisk-sh/flisk-export) so they can ship without a CLI release, and are run
  * from npm at a pinned version so a push to its main branch cannot change what `flisk export` does. Move the pin
@@ -89,6 +93,51 @@ export function buildForwardedExportArgs(args, options = {}) {
         forwarded.push("--dry-run");
     return forwarded;
 }
+const EXPORT_TARGETS = new Set(["render", "wrangler", "compose"]);
+/** Exporter options that take a value, so the value is not read as the project directory. */
+const EXPORT_VALUE_OPTIONS = new Set(["--resource", "--route", "--out"]);
+/**
+ * The directory an export target reads service.json from: its `[dir]` argument, or the current directory.
+ * Returns null for anything that is not render, wrangler or compose, and for --help, which need no project.
+ */
+export function exportProjectDir(args, cwd = process.cwd()) {
+    const [target, ...rest] = args;
+    if (!target || !EXPORT_TARGETS.has(target))
+        return null;
+    if (rest.includes("--help") || rest.includes("-h"))
+        return null;
+    for (let i = 0; i < rest.length; i++) {
+        const arg = rest[i];
+        if (EXPORT_VALUE_OPTIONS.has(arg))
+            i++;
+        else if (!arg.startsWith("-"))
+            return projectDirArg(cwd, arg);
+    }
+    return cwd;
+}
+/**
+ * The `[dir]` argument as the exporter reads it: symlinks are followed before a `..` is applied, so `link/..` is
+ * the real parent of what the link points to, not the parent of the link. Lexical `resolve` is the fallback for a
+ * path that does not exist.
+ */
+function projectDirArg(cwd, arg) {
+    const joined = isAbsolute(arg) ? arg : `${cwd}${sep}${arg}`;
+    const real = canonicalDir(joined);
+    return real === joined ? resolve(joined) : real;
+}
+/**
+ * Resolves symlinks in an existing directory, as the exporter does before it searches ancestors, so a link into a
+ * project subdirectory is searched from its real location. A path that does not exist is returned unchanged.
+ */
+export function canonicalDir(dir) {
+    try {
+        // .native asks the OS, which applies a `..` after following a link; the JS realpathSync collapses it first.
+        return realpathSync.native(dir);
+    }
+    catch {
+        return dir;
+    }
+}
 export const exportCommand = new Command("export")
     .description("Write render.yaml, wrangler.toml or a standalone docker-compose.yml from service.json; never deploys or calls a cloud API (runs flisk-export)")
     .argument("[args...]", "Passed to flisk-export: render [dir] [--resource <name>] [--out <dir>] [--force] | wrangler [dir] --resource <name> [--route <host>] [--out <dir>] [--allow-non-worker] [--force] | compose [dir] [--out <dir>] [--force] [--check]")
@@ -100,5 +149,10 @@ export const exportCommand = new Command("export")
         console.log(pkg.version);
         return;
     }
+    // Check for a project first, so an empty directory gets the same message as every other command instead of an
+    // exporter error (or its network hint, #179).
+    const dir = exportProjectDir(args);
+    if (dir && !findProjectRoot(canonicalDir(dir)))
+        errorFactories.notInProject().exit();
     process.exitCode = await runExport(buildForwardedExportArgs(args, options));
 });

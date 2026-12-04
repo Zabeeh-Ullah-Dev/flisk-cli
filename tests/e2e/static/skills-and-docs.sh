@@ -97,7 +97,12 @@ D6() {
   (cd "$REPO_ROOT" && node scripts/agent-plugin.mjs --check) || die "the Flisk plugin files are out of date; run: node scripts/agent-plugin.mjs"
 }
 
-for case in D1 D2 D3 D4 D5 D6; do
+D7() {
+  log "D7 ecosystem.svg and README alt text counts match the CLI registries (scripts/docs/ecosystem.mjs)"
+  (cd "$REPO_ROOT" && node scripts/docs/ecosystem.mjs --check) || die "docs/assets/ecosystem.svg or README.md alt text is out of date; run: node scripts/docs/ecosystem.mjs"
+}
+
+for case in D1 D2 D3 D4 D5 D6 D7; do
   "$case"
   echo "PASS $case"
 done

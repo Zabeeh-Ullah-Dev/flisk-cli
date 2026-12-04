@@ -63,8 +63,29 @@ describe("assertNoExtraStackArguments", () => {
       caught = error;
     }
     expect(caught).toBeInstanceOf(FliskError);
-    expect((caught as FliskError).message).toBe("Assign one resource by naming the stack first.");
-    expect((caught as FliskError).suggestions).toContain("flisk stack core --resources users-api");
+    expect((caught as FliskError).message).toBe(
+      "Use: flisk stack core --resources users-api --yes",
+    );
+  });
+
+  it("omits --yes from the `stack assign` hint in a terminal", () => {
+    expect(() =>
+      assertNoExtraStackArguments("assign", ["users-api", "core"], { isTTY: true }),
+    ).toThrow("Use: flisk stack core --resources users-api");
+    expect(() =>
+      assertNoExtraStackArguments("assign", ["users-api", "core"], { isTTY: true }),
+    ).not.toThrow("--yes");
+  });
+
+  it("hints --move when the resource is already in another stack", () => {
+    expect(() =>
+      assertNoExtraStackArguments("assign", ["users-api", "core"], {
+        isTTY: true,
+        stackOf: () => "legacy",
+      }),
+    ).toThrow(
+      "users-api is in stack legacy. Move it with: flisk stack core --move --resources users-api --yes",
+    );
   });
 
   it("points `stack create <name>` at assignment", () => {

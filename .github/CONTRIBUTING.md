@@ -163,7 +163,7 @@ Branch from `main` and use a short prefix for the kind of work: `fix/`, `feat/`,
 
 Write a short imperative sentence that says what the commit does, such as "Honor traefik.healthCheck in doctor" or "Make app builds wait for the golden layers". Add `(#123)` at the end when the commit belongs to an issue. Sign off every commit with `git commit -s`; see [Sign your commits](#sign-your-commits).
 
-Do not bump the version in `package.json` or `cli/package.json`. CI opens a `Release x.y.z (automatic version bump)` commit after a release, and [the release workflow skips those commits](../.github/workflows-disabled/release-binaries.yml) so they cannot publish an empty next version. A hand-edited version fights that flow.
+Do not bump the version in `package.json` or `cli/package.json`. CI opens a `Release x.y.z (automatic version bump)` commit after a release, and [the release workflow skips those commits](../.github/workflows/release-binaries.yml) so they cannot publish an empty next version. A hand-edited version fights that flow.
 
 ### A first pull request, end to end
 

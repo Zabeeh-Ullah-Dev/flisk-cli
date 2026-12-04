@@ -63,7 +63,7 @@ jobs:
       # The compiled binaries are byte-identical only for one Bun version; .bun-version is that pin. Bump it on purpose.
       - uses: ./.github/actions/setup-bun # zizmor: ignore[self-repository] composite action resolves from this commit
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.3
           package-manager-cache: false
@@ -203,7 +203,7 @@ jobs:
           name: release-dist-${{ needs.build.outputs.version }}
           path: release-dist
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.3
           package-manager-cache: false
@@ -280,7 +280,7 @@ jobs:
       # The compiled binaries are byte-identical only for one Bun version; .bun-version is that pin. Bump it on purpose.
       - uses: ./.github/actions/setup-bun # zizmor: ignore[self-repository] composite action resolves from this commit
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.3
           registry-url: "https://registry.npmjs.org"
@@ -376,7 +376,7 @@ jobs:
       - name: Publish verified binary release
         run: scripts/release-binaries.sh --publish-only
         env:
-          GH_TOKEN: ${{ secrets.BINARY_RELEASE_TOKEN }}
+          GH_TOKEN: ${{ secrets.BINARY_RELEASE_TOKEN || secrets.RELEASE_PAT }}
           SOURCE_COMMIT: ${{ steps.source.outputs.commit }}
 
       # Tell each fixed issue which release carries it. Best effort: a failure here must
@@ -464,7 +464,7 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TOKEN: ${{ secrets.BINARY_RELEASE_TOKEN }}
+          RELEASE_TOKEN: ${{ secrets.BINARY_RELEASE_TOKEN || secrets.RELEASE_PAT }}
           VERSION: ${{ needs.build.outputs.version }}
           SOURCE_COMMIT: ${{ steps.source.outputs.commit }}
         run: |
@@ -499,7 +499,7 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TOKEN: ${{ secrets.BINARY_RELEASE_TOKEN }}
+          RELEASE_TOKEN: ${{ secrets.BINARY_RELEASE_TOKEN || secrets.RELEASE_PAT }}
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           set -euo pipefail
@@ -634,7 +634,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.3
           package-manager-cache: false
@@ -674,7 +674,7 @@ jobs:
           name: flisk-cli-package-${{ needs.build.outputs.version }}
           path: package
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.3
           registry-url: "https://npm.pkg.github.com"
@@ -829,7 +829,7 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.3
           package-manager-cache: false

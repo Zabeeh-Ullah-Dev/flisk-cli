@@ -125,7 +125,7 @@ async function confirmPrune(staleProjects, options) {
     return confirmed;
 }
 export const projectsCommand = attachNoPositionalHint(addYesOption(new Command("projects")))
-    .description("Show project information and configuration status")
+    .description("Show project information and configuration status. Outside a project it lists the Flisk projects running on this machine and exits 0. --check exits 1 when there is no project or it is incomplete; with --stale it exits 0 when no stale projects are found")
     .alias("info")
     .option("--check", "Check if project is properly configured", false)
     .option("--stale", "List stale projects whose directory is gone but Docker resources remain", false)
@@ -233,10 +233,12 @@ export const projectsCommand = attachNoPositionalHint(addYesOption(new Command("
             if (options.json)
                 console.log(JSON.stringify(createMachineEnvelope({ projects })));
             else if (!projects.length)
-                console.log("No Flisk projects are running.");
-            else
+                console.log("Not in a Flisk project; no Flisk projects are running on this machine. Run `flisk project --yes` to create one.");
+            else {
+                console.log(`Not in a Flisk project; ${projects.length} ${projects.length === 1 ? "project is" : "projects are"} running on this machine:`);
                 for (const project of projects)
                     console.log(`${project.path}\t${project.stackCount} stacks\t${project.state}`);
+            }
             return;
         }
         const projectRoot = root ?? (options.json ? undefined : requireProjectRoot());

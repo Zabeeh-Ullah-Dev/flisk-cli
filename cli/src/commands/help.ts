@@ -166,8 +166,8 @@ export const COMMAND_GROUPS = [
       },
       { name: "completion", desc: "Generate shell completions", alias: "--install --shell zsh" },
       { name: "upgrade, update", desc: "Self-update to latest version", alias: "--force --all" },
-      { name: "version, -v", desc: "Display version number", alias: "" },
-      { name: "help", desc: "Show help", alias: "[command]" },
+      { name: "version, -v", desc: "Show the version number", alias: "" },
+      { name: "help", desc: "Show help for a command", alias: "[command]" },
     ],
   },
 ];
@@ -226,8 +226,8 @@ export function showDemoHelp(): void {
     ["--no-docker", "Run the demo as local processes"],
     ["-y, --yes", "Skip confirmation prompts"],
     ["--verbose", "Show the error details that commands hide"],
-    ["-h, --help", "Show this help"],
-    ["-v, --version", "Display version number"],
+    ["-h, --help", "Show help"],
+    ["-v, --version", "Show the version number"],
   ]);
   console.log();
   console.log(chalk.gray(`  For every command: ${chalk.cyan("flisk --help")}`));
@@ -249,7 +249,7 @@ export function showHelp(): void {
 
   console.log(chalk.bold.yellow("  Global Options:"));
   printOptions([
-    ["-v, --version", "Display version number"],
+    ["-v, --version", "Show the version number"],
     ["--verbose", "Show the error details that commands hide"],
     ["-h, --help", "Show help"],
   ]);

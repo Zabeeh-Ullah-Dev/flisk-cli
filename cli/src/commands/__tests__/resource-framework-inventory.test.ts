@@ -57,20 +57,16 @@ describe("flisk resource --frameworks", () => {
     }
   });
 
-  it("marks a framework that cannot be combined with the requested language", () => {
+  it("lists only the frameworks the named language can scaffold, and says so when there are none", () => {
     const result = flisk(["resource", "--type", "backend", "--language", "python", "--frameworks"]);
 
     expect(result.status, result.stderr).toBe(0);
-    const listed = rows(result.stdout);
-    expect(listed.map((row) => row[0])).toEqual(Object.keys(BACKEND_FRAMEWORKS));
-    for (const row of listed) {
-      // Python owns its runtime, so no framework can be combined with it.
-      expect(row[2]).toBe("bun");
-      expect(row[3]).toBe("incompatible with --language python");
-      // The command creates the resource in the requested language: that language owns its runtime,
-      // so it has no framework to pick.
-      expect(row[4]).toBe("flisk resource <name> --type backend --language python");
-    }
+    // Python owns its runtime, so no framework can be combined with it: the rest would carry a command
+    // that builds a Bun service instead (#269, #274).
+    expect(rows(result.stdout)).toEqual([]);
+    expect(result.stderr).toContain(
+      "No listed backend framework is compatible with --language python",
+    );
   });
 
   it("keeps a language that can be combined with a framework compatible", () => {

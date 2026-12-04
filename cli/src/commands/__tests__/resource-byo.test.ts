@@ -18,7 +18,7 @@ import { resourcesCommand } from "../../commands/resources.js";
 import { statusCommand } from "../../commands/status.js";
 import { upCommand } from "../../commands/up.js";
 import { captureExit } from "../../test-support/index.js";
-import { VALID_RESOURCE_TYPES } from "../../utils/constants.js";
+import { RESOURCE_FILTER_TYPE_VALUES } from "../../types/index.js";
 
 const jsonOutput = vi.hoisted(() => ({ createJsonEmitter: vi.fn() }));
 vi.mock("../../utils/json-output.js", () => ({ ...jsonOutput }));
@@ -369,7 +369,7 @@ describe("bring-your-own resource type", () => {
       expect(exit).toHaveBeenCalledWith(1);
       const combined = [...output, ...errors].join("\n");
       expect(combined).toContain('Invalid resource type "unknown"');
-      expect(combined).toContain(`Valid types: ${VALID_RESOURCE_TYPES.join(", ")}`);
+      expect(combined).toContain(`Valid types: ${RESOURCE_FILTER_TYPE_VALUES.join(", ")}`);
     } finally {
       log.mockRestore();
       error.mockRestore();
