@@ -7,7 +7,7 @@ import { buildNetworkListArgs, buildStackAssignArgs, buildStackListArgs, network
 import { buildRuntimeCheckArgs, doctorArgs, doctorRun, runtimeCheckArgs, statusArgs, statusRun, } from "./families/status.js";
 import { upArgs, upRun } from "./families/up.js";
 import { waitArgs, waitRun } from "./families/wait.js";
-import { viaCli, viaCliText } from "./run.js";
+import { viaCli } from "./run.js";
 import { OBJECT } from "./shared.js";
 /** Local-only reads: they inspect the project or the running stack and change nothing. */
 const READ_ONLY = {
@@ -37,7 +37,7 @@ export const MCP_CLI_EQUIVALENTS = {
     project_eject: "flisk eject --json",
     project_import: "flisk import --json",
     project_info: "flisk projects --json",
-    project_init: "flisk project --yes",
+    project_init: "flisk project --yes --json",
     project_templates: "flisk project --list --json",
     resource_create: "flisk resource <name> --json",
     resource_list: "flisk resources --json",
@@ -226,7 +226,7 @@ export const TOOL_TABLE = [
     },
     {
         name: "project_init",
-        description: "Create a Flisk project with `flisk project --yes`: in projectPath (an existing directory; default the server's directory) write .flisk/project.json and generate its files, or, with template, clone a starter project into a new directory there (then call project_init again with projectPath set to the clone to configure it). name sets project.name of a blank project (the folder's name otherwise). Inside an existing project it refreshes that project's generated files instead and never overwrites its project.json. Returns the command's text output.",
+        description: "Create a Flisk project with `flisk project --yes --json`: in projectPath (an existing directory; default the server's directory) write .flisk/project.json and generate its files, or, with template, clone a starter project into a new directory there (then call project_init again with projectPath set to the clone to configure it). name sets project.name of a blank project (the folder's name otherwise). Inside an existing project it refreshes that project's generated files instead and never overwrites its project.json. Returns the structured envelope: for a blank project, data.action and data.projectRoot (plus data.projectName and data.generatedFiles); for a template clone, data.action `cloned`, data.template, data.path (the new directory) and data.runtime; or errors with a code and suggestions.",
         inputSchema: projectInitArgs.inputSchema({
             projectPath: {
                 type: "string",
@@ -234,7 +234,7 @@ export const TOOL_TABLE = [
             },
         }),
         annotations: { ...WRITES_LOCALLY, openWorldHint: true },
-        run: viaCliText(buildProjectInitArgs, { timeoutMs: PROJECT_INIT_TIMEOUT_MS }),
+        run: viaCli(buildProjectInitArgs, { timeoutMs: PROJECT_INIT_TIMEOUT_MS }),
     },
     {
         name: "project_eject",

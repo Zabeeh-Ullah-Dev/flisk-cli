@@ -93,7 +93,7 @@ import { inferNodeProject, inferredStateRoot } from "../utils/inferred-node-proj
 import { createJsonEmitter, type JsonEmitter, type JsonError } from "../utils/json-output.js";
 import { toMachineError } from "../utils/machine-output.js";
 import { collectRequiredModels, runModelPreflight } from "../utils/model-preflight.js";
-import { isNativeContainerService } from "../utils/native-container.js";
+import { isNativeContainerService, shellQuote } from "../utils/native-container.js";
 import { findFreePort } from "../utils/native-demo.js";
 import { hasNearbyServiceJson } from "../utils/native-project.js";
 import {
@@ -2190,7 +2190,9 @@ async function containerStartupPlan(run: UpRun): Promise<void> {
     force: options.force,
     focusTargets,
   });
-  run.dryRunCommand = focusTargets ? `tilt up ${run.tiltArgs.join(" ")}` : "tilt up";
+  run.dryRunCommand = focusTargets
+    ? `tilt up ${run.tiltArgs.map(shellQuote).join(" ")}`
+    : "tilt up";
   if (options.dryRun) {
     const literalPortsCheck = checkLiteralPorts(run.projectRoot, run.resources);
     if (!literalPortsCheck.didPass) {

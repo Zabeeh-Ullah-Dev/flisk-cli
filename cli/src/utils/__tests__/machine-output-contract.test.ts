@@ -95,7 +95,6 @@ describe("machine output contract: every --json command emits the standard envel
     ["stacks", ["stacks", "--json"]],
     ["resources", ["resources", "--json"]],
     ["status", ["status", "--json"]],
-    ["doctor", ["doctor", "--json", "--no-ping"]],
     ["networks", ["networks", "--json"]],
     ["down", ["down", "--dry-run", "--json"]],
     ["up --dry-run", ["up", "--dry-run", "--json"]],
@@ -124,4 +123,16 @@ describe("machine output contract: every --json command emits the standard envel
     },
     60_000,
   );
+
+  // `doctor --json` has its own schemaVersion 2 (skipped checks report `didPass: null`, #214);
+  // apart from the version it keeps the standard envelope shape.
+  it("command 'doctor' emits a schemaVersion 2 envelope with data and errors in one compact line", () => {
+    const projectRoot = createProject();
+    const result = runCli(["doctor", "--json", "--no-ping"], projectRoot);
+    expect(result.stdout, "stdout must be a single compact JSON line").toMatch(/^[^\r\n]+\r?\n$/);
+    const envelope = JSON.parse(result.stdout);
+    expect(Object.keys(envelope).sort()).toEqual(["data", "errors", "schemaVersion"].sort());
+    expect(envelope.schemaVersion).toBe(2);
+    expect(Array.isArray(envelope.errors)).toBe(true);
+  }, 60_000);
 });

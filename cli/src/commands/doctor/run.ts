@@ -336,10 +336,10 @@ export async function runDoctor(options: DoctorOptions): Promise<void> {
 
     machineResults = await runSection(machineChecks);
     const machineFailed = machineResults.some(
-      (result) => !result.didPass && !result.isSkipped && !result.isWarning,
+      (result) => result.didPass === false && !result.isSkipped && !result.isWarning,
     );
     const runtimeFailed = machineResults.some(
-      (result) => result.name === CONTAINER_RUNTIME_CHECK && !result.didPass,
+      (result) => result.name === CONTAINER_RUNTIME_CHECK && result.didPass === false,
     );
     if (inProject && (options.all || !machineFailed)) {
       projectResults = await runSection(projectChecks, runtimeFailed);
@@ -355,7 +355,7 @@ export async function runDoctor(options: DoctorOptions): Promise<void> {
       : undefined;
   if (runtimeFix) {
     for (const result of results) {
-      if (result.name === CONTAINER_RUNTIME_CHECK && !result.didPass) {
+      if (result.name === CONTAINER_RUNTIME_CHECK && result.didPass === false) {
         result.fix = runtimeFix;
       }
     }
@@ -448,7 +448,7 @@ export async function runDoctor(options: DoctorOptions): Promise<void> {
   );
   if (fixActions && fixActions.length === 0) {
     const failedCount = results.filter(
-      (check) => !check.didPass && !check.isSkipped && !check.isWarning,
+      (check) => check.didPass === false && !check.isSkipped && !check.isWarning,
     ).length;
     if (!options.json) printFixActions(fixActions, options.dryRun as boolean, failedCount);
   }

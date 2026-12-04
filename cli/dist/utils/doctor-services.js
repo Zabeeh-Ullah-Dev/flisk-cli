@@ -63,7 +63,7 @@ export async function checkContainerResourceHealthFor(projectName, run = runDock
         if (ids.length === 0) {
             return {
                 name: "Container Resource Health",
-                didPass: true,
+                didPass: null,
                 isSkipped: true,
                 message: "No running containers to check",
             };
@@ -79,7 +79,7 @@ export async function checkContainerResourceHealthFor(projectName, run = runDock
     catch (err) {
         return {
             name: "Container Resource Health",
-            didPass: true,
+            didPass: null,
             isSkipped: true,
             message: isExecTimeout(err)
                 ? "Docker not responding - skipped container resource check"
@@ -90,7 +90,7 @@ export async function checkContainerResourceHealthFor(projectName, run = runDock
     if (stats.length === 0) {
         return {
             name: "Container Resource Health",
-            didPass: true,
+            didPass: null,
             isSkipped: true,
             message: "No running containers to check",
         };
@@ -135,7 +135,7 @@ export async function checkServiceHealth(timeoutMs, ingressPort) {
     if (targets.length === 0) {
         return {
             name: "Service Health",
-            didPass: true,
+            didPass: null,
             isSkipped: true,
             message: "No routable services to ping",
         };
@@ -162,7 +162,7 @@ export async function checkServiceSmoke(timeoutMs, ingressPort, options = {}) {
     if (!probes.some((probe) => probe.status !== undefined)) {
         return {
             name: "Service Smoke",
-            didPass: true,
+            didPass: null,
             isSkipped: true,
             message: "No services responded - skipped smoke checks",
         };
@@ -181,7 +181,7 @@ export async function checkAdvertisedEndpoints(timeoutMs, ingressPort) {
     if (targets.length === 0) {
         return {
             name: "Advertised Endpoints",
-            didPass: true,
+            didPass: null,
             isSkipped: true,
             message: "No routable services to check",
         };

@@ -15,7 +15,7 @@ export function checkWslProjectLocation(projectPath, strict, isWsl = detectWsl()
     if (!isWsl) {
         return {
             name: "WSL project location",
-            didPass: true,
+            didPass: null,
             isSkipped: true,
             message: "Not running in WSL2 - skipped project filesystem check",
         };
@@ -136,7 +136,7 @@ export function checkFliskVersion(currentVersion = getPackageVersion()) {
     if (!projectRoot) {
         return {
             name: "Flisk version",
-            didPass: true,
+            didPass: null,
             isSkipped: true,
             message: "Not in a project - skipping Flisk version check",
         };
@@ -146,7 +146,7 @@ export function checkFliskVersion(currentVersion = getPackageVersion()) {
     if (version.status === "none") {
         return {
             name: "Flisk version",
-            didPass: true,
+            didPass: null,
             isSkipped: true,
             message: `flisk ${currentVersion} (no minFliskVersion or pinnedFliskVersion in .flisk/project.json)${warning}`,
         };
@@ -175,7 +175,7 @@ export async function checkLatestFliskVersion(currentVersion = getPackageVersion
     if (!latest) {
         return {
             name: "Latest Flisk version",
-            didPass: true,
+            didPass: null,
             isSkipped: true,
             message: "Could not read the latest version (offline, CI, or slow registry) - skipping",
         };

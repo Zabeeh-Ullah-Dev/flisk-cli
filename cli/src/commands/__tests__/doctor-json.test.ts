@@ -127,7 +127,7 @@ const FAILING_CHECK: CheckResult = {
 const SKIPPED_CHECK: CheckResult = {
   durationMs: 0,
   name: "Service Health",
-  didPass: true,
+  didPass: null,
   isSkipped: true,
   message: "Skipped (--no-ping)",
 };
@@ -143,7 +143,7 @@ describe("doctor JSON command", () => {
       expect(exit).toHaveBeenCalledWith(2);
       expect(log).toHaveBeenCalledTimes(1);
       const report = parseEnvelope(String(log.mock.calls[0]?.[0]));
-      expect(report.schemaVersion).toBe(1);
+      expect(report.schemaVersion).toBe(2);
       // A usage error measures nothing, so it must not claim the folder is outside a project.
       expect(report.data).toBeNull();
       expect(report.errors[0].code).toBe("USAGE");
@@ -208,6 +208,7 @@ describe("doctor JSON command", () => {
         name: "Container Runtime",
         didPass: true,
         message: "Docker daemon is running",
+        status: "pass",
       },
       {
         durationMs: 0,
@@ -215,13 +216,15 @@ describe("doctor JSON command", () => {
         didPass: false,
         message: "Tilt CLI not found",
         fix: "curl -fsSL https://raw.githubusercontent.com/tilt-dev/tilt/master/scripts/install.sh | bash",
+        status: "fail",
       },
       {
         durationMs: 0,
         name: "Service Health",
-        didPass: true,
+        didPass: null,
         isSkipped: true,
         message: "Skipped (--no-ping)",
+        status: "skipped",
       },
     ]);
     expect(getDoctorExitCode(failingReport)).toBe(1);
@@ -229,7 +232,10 @@ describe("doctor JSON command", () => {
     const passingReport = createDoctorReport([PASSING_CHECK, SKIPPED_CHECK], true);
     const parsedPassing = JSON.parse(JSON.stringify(passingReport));
     expect(parsedPassing.data.ready).toBe(true);
-    expect(parsedPassing.data.checks).toEqual([PASSING_CHECK, SKIPPED_CHECK]);
+    expect(parsedPassing.data.checks).toEqual([
+      { ...PASSING_CHECK, status: "pass" },
+      { ...SKIPPED_CHECK, status: "skipped" },
+    ]);
     expect(getDoctorExitCode(passingReport)).toBe(0);
   });
 
@@ -307,7 +313,11 @@ describe("doctor JSON command", () => {
       expect(parsed).toEqual(report);
       expect(report.data.ready).toBe(false);
       // Failing checks are ordered before passing and skipped checks by orderDoctorResults
-      expect(report.data.checks).toEqual([FAILING_CHECK, PASSING_CHECK, SKIPPED_CHECK]);
+      expect(report.data.checks).toEqual([
+        { ...FAILING_CHECK, status: "fail" },
+        { ...PASSING_CHECK, status: "pass" },
+        { ...SKIPPED_CHECK, status: "skipped" },
+      ]);
       expect(report.errors).toEqual([]);
       expect(report.data.commit).toBe("doctor-test-commit");
       expect(report.data.commitSha).toBe("doctor-test-commit");
@@ -365,7 +375,10 @@ describe("doctor JSON command", () => {
       expect(rawStdout).not.toContain("Checking environment...");
       const report = parseEnvelope(rawStdout);
       expect(report.data.ready).toBe(true);
-      expect(report.data.checks).toEqual([PASSING_CHECK, SKIPPED_CHECK]);
+      expect(report.data.checks).toEqual([
+        { ...PASSING_CHECK, status: "pass" },
+        { ...SKIPPED_CHECK, status: "skipped" },
+      ]);
 
       jsonRun.log.mockRestore();
       jsonRun.exit.mockRestore();
@@ -407,7 +420,7 @@ describe("doctor JSON command", () => {
         expect(exit).toHaveBeenCalledWith(2);
         expect(log).toHaveBeenCalledTimes(1);
         const report = parseEnvelope(String(log.mock.calls[0]?.[0]));
-        expect(report.schemaVersion).toBe(1);
+        expect(report.schemaVersion).toBe(2);
         expect(report.data).toBeNull();
         expect(report.errors[0]).toEqual({ code: "USAGE", message: expectedError });
       } finally {
@@ -451,7 +464,7 @@ describe("doctor JSON command", () => {
       expect(exit).toHaveBeenCalledWith(2);
       expect(log).toHaveBeenCalledTimes(1);
       const report = parseEnvelope(String(log.mock.calls[0]?.[0]));
-      expect(report.schemaVersion).toBe(1);
+      expect(report.schemaVersion).toBe(2);
       expect(report.data).toBeNull();
       expect(report.errors[0].code).toBe("USAGE");
       expect(report.errors[0].message).toContain("unknown option '--bogus-flag-123'");
@@ -804,7 +817,7 @@ describe("doctor JSON command", () => {
       const rawStdout = String(log.mock.calls[0]?.[0]);
       const report = parseEnvelope(rawStdout);
 
-      expect(report.schemaVersion).toBe(1);
+      expect(report.schemaVersion).toBe(2);
       expect(report.data.ready).toBe(false);
       expect(report.data.ports).toEqual({
         http: { requested: 80, chosen: 8080, explicit: true, reason: "env override" },
@@ -817,7 +830,11 @@ describe("doctor JSON command", () => {
       });
 
       // Failing checks ordered first by orderDoctorResults
-      expect(report.data.checks).toEqual([probeFailingCheck, runtimeCheck, probePassingCheck]);
+      expect(report.data.checks).toEqual([
+        { ...probeFailingCheck, status: "fail" },
+        { ...runtimeCheck, status: "pass" },
+        { ...probePassingCheck, status: "pass" },
+      ]);
       expect(report.errors).toEqual([]);
     } finally {
       Object.defineProperty(process, "platform", platform);
@@ -879,7 +896,7 @@ describe("doctor JSON command", () => {
       { name: "P1", didPass: true, message: "P1 passed" },
       { name: "P2", didPass: true, message: "P2 passed" },
       { name: "P3", didPass: true, message: "P3 passed" },
-      { name: "S1", didPass: true, isSkipped: true, message: "S1 skipped" },
+      { name: "S1", didPass: null, isSkipped: true, message: "S1 skipped" },
       { name: "F1", didPass: false, message: "F1 failed", fix: "Fix F1" },
       { name: "F2", didPass: false, message: "F2 failed", fix: "Fix F2" },
     ];

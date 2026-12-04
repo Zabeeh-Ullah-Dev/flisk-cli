@@ -240,7 +240,7 @@ describe("doctor ingress + tilt runtime checks", () => {
       throw new Error("tilt not running");
     }) as never);
     expect(result.isSkipped).toBe(true);
-    expect(result.didPass).toBe(true);
+    expect(result.didPass).toBe(null);
   });
 
   it("summarizes ConnectionRefused package manifest errors from build logs", () => {

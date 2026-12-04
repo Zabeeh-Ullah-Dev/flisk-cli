@@ -101,7 +101,9 @@ async function runCreate(nameArg, options) {
         console.log(chalk.bold("\nLet's create your project"));
         console.log(chalk.dim("Start with a working default. Type to filter a long list.\n"));
     }
-    const answers = await collectAnswers(nameArg, options, interactive);
+    const answers = await collectAnswers(nameArg, options, interactive, () => {
+        console.error("--extras needs Docker, so the runtime is docker (omit --extras to run locally).");
+    });
     if (!isValidProjectName(answers.name)) {
         const { message, suggestions } = projectNameError(answers.name);
         throw new FliskError(message, suggestions);

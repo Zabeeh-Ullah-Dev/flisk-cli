@@ -68,7 +68,16 @@ export const stackCommand = addYesOption(new Command("stack"))
   )
   .action(async (stackName, extra: string[], options) => {
     const action = async (): Promise<JsonCommandResult> => {
-      assertNoExtraStackArguments(stackName, extra);
+      assertNoExtraStackArguments(stackName, extra, {
+        isTTY: process.stdin.isTTY === true && !options.json,
+        stackOf: (name) => {
+          try {
+            return createDiscoveryContext().resources.find((r) => r.name === name)?.stack;
+          } catch {
+            return undefined;
+          }
+        },
+      });
 
       const projectRoot = options.json ? findProjectRoot() : requireProjectRoot();
 

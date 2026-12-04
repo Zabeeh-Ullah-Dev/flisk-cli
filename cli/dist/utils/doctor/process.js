@@ -103,7 +103,7 @@ export function checkPrivateNpmRegistry(exec = execSync, projectRoot = findProje
     if (!verdaccioLicensed && !npmrcPointsAtVerdaccio(projectRoot)) {
         return {
             name: "Private npm registry",
-            didPass: true,
+            didPass: null,
             isSkipped: true,
             message: "Verdaccio is enabled in the project config but needs a Premium license, so Flisk will not start it - skipped",
         };
@@ -111,7 +111,7 @@ export function checkPrivateNpmRegistry(exec = execSync, projectRoot = findProje
     if (!projectExpectsVerdaccio(projectRoot)) {
         return {
             name: "Private npm registry",
-            didPass: true,
+            didPass: null,
             isSkipped: true,
             message: "Private npm registry (Verdaccio) not enabled for this project - skipped",
         };
@@ -189,7 +189,7 @@ export function checkIngressPorts(exec = execSync, projectName = getProjectName(
     if (options?.gateway === false || options?.capabilities?.gateway === false) {
         return {
             name: "Ingress Ports",
-            didPass: true,
+            didPass: null,
             isSkipped: true,
             message: "Gateway capability disabled - skipped ingress port check",
         };
@@ -206,7 +206,7 @@ export function checkIngressPorts(exec = execSync, projectName = getProjectName(
     catch {
         return {
             name: "Ingress Ports",
-            didPass: true,
+            didPass: null,
             isSkipped: true,
             message: "Docker not available - skipped ingress port check",
         };
@@ -327,7 +327,7 @@ export function summarizeServiceProbes(probes) {
     if (answered.length === 0) {
         return {
             name: "Service Health",
-            didPass: true,
+            didPass: null,
             isSkipped: true,
             message: `No services responded - skipped ping of ${formatCount(probes.length, "service")} (stack may be down, or Traefik never bound :80)`,
             fix: "If `flisk up` is already running, check Traefik/port 80 in the Tilt UI. Otherwise start with: flisk up",
@@ -361,7 +361,7 @@ export function summarizeSmokeResults(results) {
     if (results.length === 0) {
         return {
             name: "Service Smoke",
-            didPass: true,
+            didPass: null,
             isSkipped: true,
             message: "No read-only smoke checks declared",
         };
@@ -391,7 +391,7 @@ export function summarizeAdvertisedProbes(probes) {
     if (answered.length === 0) {
         return {
             name: "Advertised Endpoints",
-            didPass: true,
+            didPass: null,
             isSkipped: true,
             message: "No services responded - skipped advertised endpoint check",
         };
@@ -650,7 +650,7 @@ export function checkHealthRoutes(projectRoot = findProjectRoot() ?? process.cwd
     catch {
         return {
             name: "Health Routes",
-            didPass: true,
+            didPass: null,
             isSkipped: true,
             message: "Could not read services - skipped health route check",
         };
@@ -659,7 +659,7 @@ export function checkHealthRoutes(projectRoot = findProjectRoot() ?? process.cwd
     if (backends.length === 0) {
         return {
             name: "Health Routes",
-            didPass: true,
+            didPass: null,
             isSkipped: true,
             message: "No backend services to check",
         };

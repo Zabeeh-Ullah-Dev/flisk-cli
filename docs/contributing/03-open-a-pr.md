@@ -71,7 +71,8 @@ GitHub also adds **Grok**, **Claude**, and **Codex** buttons to the end of your 
 
 The [PR template](../../.github/pull_request_template.md) asks you to select the areas you changed and opens short instructions for each area. GitHub also adds matching `area:*` labels from changed paths and removes stale area labels when you push an updated diff. Labels organize the PR; workflow path rules decide which automation runs.
 
-- **Every pull request:** [CI](../../.github/workflows/ci.yml) runs lint, typecheck, CLI tests, and a package smoke check. Some extra CI jobs depend on which files changed or repository settings.
+- **Every pull request:** [CI](../../.github/workflows/ci.yml) runs lint, typecheck, CLI tests, and a package smoke check, gated by the required status checks **`📋 Summary`** and **`🧐 PR summary review`** (see [`.github/rulesets/main.json`](../../.github/rulesets/main.json)). Some extra CI jobs depend on which files changed or repository settings.
+- **Finding your run in the Actions tab:** the [Discord founding role bot](../../.github/workflows/discord-founding-role.yml) is dispatched every 3 minutes by `workers/discord-bot-trigger` (~90% of repo runs), so filter the Actions tab by workflow (`PR | CI | Checks` or `GEL`) or open the **Checks** tab on your PR directly.
 - **Runtime files changed:** the [E2E journeys gate](../../.github/workflows-disabled/e2e-journeys.yml) runs on every PR, and its quickstart suite runs when a changed file matches that suite's paths in `tests/e2e/journeys/quickstart/suite.json` (for example files under `cli/`, `runtime/engine/`, or `runtime/discovery/`).
 - **Framework example:** adding Vue, React, or another provider changes `cli/` and `runtime/engine/`, so both the always-run CI and Quickstart E2E run.
 - **Docs-only change:** the always-run CI still runs. the quickstart suite does not run unless the PR also changes one of its paths.

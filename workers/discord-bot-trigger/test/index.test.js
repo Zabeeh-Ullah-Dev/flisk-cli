@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import worker, { startBot, startCilytics } from "../src/index.js";
+import worker, { RUN_EVERY_MINUTES, startBot, startCilytics } from "../src/index.js";
 
 const at = (minute) => Date.UTC(2026, 10, 9, 10, minute);
 
@@ -104,4 +105,22 @@ test("a failing Cilytics start does not stop the bot", async () => {
   } finally {
     globalThis.fetch = real;
   }
+});
+
+test("discord-founding-role.yml documents the worker cadence, runner budget, and has no unused schedule (#238)", () => {
+  const workflow = readFileSync(
+    new URL("../../../.github/workflows/discord-founding-role.yml", import.meta.url),
+    "utf8",
+  );
+  const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+  const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+
+  assert.match(wrangler, new RegExp(`crons = \\["\\*/${RUN_EVERY_MINUTES} \\* \\* \\* \\*"\\]`));
+  assert.doesNotMatch(workflow, /^\s*schedule:/m);
+  assert.match(workflow, /workflow_dispatch:/);
+  assert.match(workflow, /workers\/discord-bot-trigger/);
+  assert.match(workflow, /20 runs\/hour/);
+  assert.match(workflow, /112 runner minutes\/day/);
+  assert.doesNotMatch(readme, /It is not in use/i);
+  assert.match(readme, /112 GitHub Actions runner minutes\/day/);
 });

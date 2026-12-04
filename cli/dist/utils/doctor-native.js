@@ -336,7 +336,7 @@ export async function checkNativeServiceHealth(projectRoot, resources, timeoutMs
     if (!state || !isProcessAlive(state.pid)) {
         return {
             name: "Service Health",
-            didPass: true,
+            didPass: null,
             isSkipped: true,
             message: "Not running - start it with flisk up",
         };

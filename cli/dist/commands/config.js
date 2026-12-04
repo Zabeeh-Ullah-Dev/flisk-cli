@@ -188,6 +188,8 @@ export const configCommand = addProjectOption(new Command("config"), "config")
         // Same predicate as flisk doctor's Shared platform Postgres check.
         const sharedPostgres = evaluateSharedPlatformPostgres(projectRoot, resources);
         const prismaConsistency = checkPrismaConsistency(projectRoot, resources);
+        // Skipped Prisma (`didPass: null`) is not a failure — projects without Prisma stay valid (#214).
+        const prismaOk = prismaConsistency.isSkipped === true || prismaConsistency.didPass === true;
         // A duplicate appName, a wrong-typed dependsOn, a circular dependsOn and an invalid port are what `flisk up` refuses,
         // so verify says the same.
         const graphErrors = [
@@ -197,7 +199,7 @@ export const configCommand = addProjectOption(new Command("config"), "config")
             checkServicePorts(projectRoot, resources),
             checkDockerfilePorts(projectRoot, resources),
         ]
-            .filter((check) => !check.didPass)
+            .filter((check) => check.didPass === false)
             .map((check) => check.fix ? `${check.message}\n    Fix: ${check.fix}` : check.message);
         const sharedPostgresErrors = [
             ...graphErrors,
@@ -205,12 +207,12 @@ export const configCommand = addProjectOption(new Command("config"), "config")
         ];
         if (options.json) {
             console.log(JSON.stringify(createMachineEnvelope({
-                valid: result.valid && sharedPostgresErrors.length === 0 && prismaConsistency.didPass,
+                valid: Boolean(result.valid && sharedPostgresErrors.length === 0 && prismaOk),
                 checkout: getCheckoutIdentity(projectRoot),
                 errors: [
                     ...result.errors,
                     ...sharedPostgresErrors,
-                    ...(prismaConsistency.didPass ? [] : [prismaConsistency.message]),
+                    ...(prismaOk ? [] : [prismaConsistency.message]),
                 ],
                 warnings: result.warnings,
                 diffs: result.diffs,
@@ -222,7 +224,7 @@ export const configCommand = addProjectOption(new Command("config"), "config")
                 sharedPlatformPostgres: sharedPostgres,
                 unsetEnvReferences: unsetEnvRefs,
             })));
-            if (!result.valid || sharedPostgresErrors.length > 0 || !prismaConsistency.didPass)
+            if (!result.valid || sharedPostgresErrors.length > 0 || !prismaOk)
                 process.exit(1);
             return;
         }
@@ -233,7 +235,7 @@ export const configCommand = addProjectOption(new Command("config"), "config")
         for (const error of sharedPostgresErrors) {
             showError(error);
         }
-        if (!prismaConsistency.didPass)
+        if (!prismaOk)
             showError(prismaConsistency.message);
         if (!isNativeProject(resources) && sharedPostgres.willStart) {
             // Project resource set (discoverResourcesFromRoot), not a flisk up --only filter.
@@ -256,7 +258,7 @@ export const configCommand = addProjectOption(new Command("config"), "config")
             sharedPostgres.focusWouldEnableDatabaseManagement) {
             console.log(chalk.yellow("ℹ️  Postgres will not start from project.json/generated Tiltfile, but default focus/CORE_INFRA expansion would enable database-management on a typical flisk up"));
         }
-        if (result.valid && sharedPostgresErrors.length === 0 && prismaConsistency.didPass) {
+        if (result.valid && sharedPostgresErrors.length === 0 && prismaOk) {
             console.log(chalk.green("✅ All files are in sync!"));
             return;
         }

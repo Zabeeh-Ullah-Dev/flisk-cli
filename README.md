@@ -18,7 +18,7 @@
 </div>
 
 <p align="center">
-<img src="docs/assets/ecosystem.svg" alt="The Flisk ecosystem: bring an app (Rust, Go, Python, TypeScript, JVM, Ruby, PHP) from a Compose file, a Tiltfile, a Dockerfile or any image; flisk up runs 77 building blocks: 5 languages, 10 web frameworks, 10 API frameworks, 10 resource types, 8 data and AI services, 25 MCP tools and 11 starter projects; export writes render.yaml or wrangler.toml; a radar watches every running part" width="100%" />
+<img src="docs/assets/ecosystem.svg" alt="The Flisk ecosystem: bring an app (Rust, Go, Python, TypeScript, JVM, Ruby, PHP) from a Compose file, a Tiltfile, a Dockerfile or any image; flisk up runs 91 building blocks: 5 languages, 10 web frameworks, 10 API frameworks, 13 resource types, 11 data and AI services, 25 MCP tools and 17 starter projects; export writes render.yaml or wrangler.toml; a radar watches every running part" width="100%" />
 </p>
 
 ## What is Flisk?
@@ -753,7 +753,7 @@ Then run `flisk doctor` and retry the same task. If the problem persists, [open 
 
 ## Contributing and license
 
-Contributions are welcome. **First step: [say hello on Discord](https://discord.gg/qMu5Xn8Kaq)**, tell us what you want to work on, and we will point you to a good first task. Then start with [CONTRIBUTING.md](.github/CONTRIBUTING.md) and the [contributor guide](docs/contributing/README.md). For the project structure, see the [architecture and repository map](docs/project-overview.md). To review pull requests, see [Review a pull request](docs/contributing/04-review-a-pr.md). Report security issues using [SECURITY.md](.github/SECURITY.md).
+Contributions are welcome. **First step: [say hello on Discord](https://discord.gg/qMu5Xn8Kaq)**, tell us what you want to work on, and we will point you to a good first task. Then start with [CONTRIBUTING.md](.github/CONTRIBUTING.md) and the [contributor guide](docs/contributing/README.md). Pull requests to `main` must pass the required CI checks (`📋 Summary` and `🧐 PR summary review`; see [code review](.github/CONTRIBUTING.md#code-review)). For the project structure, see the [architecture and repository map](docs/project-overview.md). To review pull requests, see [Review a pull request](docs/contributing/04-review-a-pr.md). Report security issues using [SECURITY.md](.github/SECURITY.md).
 
 <div align="center">
 

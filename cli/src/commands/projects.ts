@@ -58,7 +58,9 @@ function printStaleProjectEntry(proj: StaleProject): void {
       console.log(chalk.gray(`  ${label}     ${formatCount(count, noun)}`));
     }
   }
-  if (proj.estimatedSizeBytes > 0) {
+  if (proj.estimatedSizeBytes === null) {
+    console.log(chalk.gray("  Estimated Size: unknown"));
+  } else if (proj.estimatedSizeBytes > 0) {
     console.log(chalk.gray(`  Estimated Size: ${proj.estimatedSize}`));
   }
   if (proj.running) {
@@ -73,8 +75,18 @@ function printStaleProjectEntry(proj: StaleProject): void {
   }
 }
 
-function sumEstimatedBytes(projects: StaleProject[]): number {
-  return projects.reduce((sum, proj) => sum + proj.estimatedSizeBytes, 0);
+/** Sums known entry sizes; `null` when any entry's size is unknown (#199). */
+function sumEstimatedBytes(projects: StaleProject[]): number | null {
+  let sum = 0;
+  for (const proj of projects) {
+    if (proj.estimatedSizeBytes === null) return null;
+    sum += proj.estimatedSizeBytes;
+  }
+  return sum;
+}
+
+function formatSectionSize(bytes: number | null): string {
+  return bytes === null ? "unknown" : formatBytes(bytes);
 }
 
 function printStaleSection(heading: string, projects: StaleProject[]): void {
@@ -139,7 +151,9 @@ async function confirmPrune(
 }
 
 export const projectsCommand = attachNoPositionalHint(addYesOption(new Command("projects")))
-  .description("Show project information and configuration status")
+  .description(
+    "Show project information and configuration status. Outside a project it lists the Flisk projects running on this machine and exits 0. --check exits 1 when there is no project or it is incomplete; with --stale it exits 0 when no stale projects are found",
+  )
   .alias("info")
   .option("--check", "Check if project is properly configured", false)
   .option(
@@ -235,6 +249,7 @@ export const projectsCommand = attachNoPositionalHint(addYesOption(new Command("
                 totalImages: report.totalImages,
                 totalProjects: report.totalProjects,
                 totalSize: report.totalSize,
+                totalSizeBytes: report.totalSizeBytes,
               }),
             ),
           );
@@ -260,14 +275,14 @@ export const projectsCommand = attachNoPositionalHint(addYesOption(new Command("
 
         const stoppedProjects = report.staleProjects.filter((proj) => !proj.running);
         const runningProjects = report.staleProjects.filter((proj) => proj.running);
-        const stoppedSize = formatBytes(sumEstimatedBytes(stoppedProjects));
+        const stoppedSize = formatSectionSize(sumEstimatedBytes(stoppedProjects));
         const runningBytes = sumEstimatedBytes(runningProjects);
         printStaleSection(
           `Found ${formatCount(stoppedProjects.length, "stale project")} (${stoppedSize} total space used):\n`,
           stoppedProjects,
         );
         printStaleSection(
-          `Directory missing, containers still running (${formatCount(runningProjects.length, "project")}${runningBytes > 0 ? `, ${formatBytes(runningBytes)}` : ""}):\n`,
+          `Directory missing, containers still running (${formatCount(runningProjects.length, "project")}${runningBytes === null ? ", unknown size" : runningBytes > 0 ? `, ${formatBytes(runningBytes)}` : ""}):\n`,
           runningProjects,
         );
 
@@ -293,10 +308,17 @@ export const projectsCommand = attachNoPositionalHint(addYesOption(new Command("
           return { path, stackCount: stacks.size, state: "running" as const };
         });
         if (options.json) console.log(JSON.stringify(createMachineEnvelope({ projects })));
-        else if (!projects.length) console.log("No Flisk projects are running.");
-        else
+        else if (!projects.length)
+          console.log(
+            "Not in a Flisk project; no Flisk projects are running on this machine. Run `flisk project --yes` to create one.",
+          );
+        else {
+          console.log(
+            `Not in a Flisk project; ${projects.length} ${projects.length === 1 ? "project is" : "projects are"} running on this machine:`,
+          );
           for (const project of projects)
             console.log(`${project.path}\t${project.stackCount} stacks\t${project.state}`);
+        }
         return;
       }
       const projectRoot = root ?? (options.json ? undefined : requireProjectRoot());

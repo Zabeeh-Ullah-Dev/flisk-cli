@@ -524,37 +524,42 @@ describe("argument building", () => {
   });
 
   it("builds project_init arguments and never passes --force", () => {
-    expect(projectInitArgs.build({})).toEqual(["project", "--yes"]);
+    expect(projectInitArgs.build({})).toEqual(["project", "--yes", "--json"]);
     expect(projectInitArgs.build({ agentSkills: false })).toEqual([
       "project",
       "--no-agent-skills",
       "--yes",
+      "--json",
     ]);
-    expect(projectInitArgs.build({ agentSkills: true })).toEqual(["project", "--yes"]);
+    expect(projectInitArgs.build({ agentSkills: true })).toEqual(["project", "--yes", "--json"]);
     expect(projectInitArgs.build({ template: "agent-stack" })).toEqual([
       "project",
       "agent-stack",
       "--yes",
+      "--json",
     ]);
     expect(projectInitArgs.build({ template: "saas", path: "apps/my saas" })).toEqual([
       "project",
       "saas",
       "--path=apps/my saas",
       "--yes",
+      "--json",
     ]);
     expect(projectInitArgs.build({ name: "my-shop" })).toEqual([
       "project",
       "--name=my-shop",
       "--yes",
+      "--json",
     ]);
     expect(projectInitArgs.build({ name: "my-shop", agentSkills: false })).toEqual([
       "project",
       "--name=my-shop",
       "--no-agent-skills",
       "--yes",
+      "--json",
     ]);
     for (const template of Object.keys(PROJECT_TEMPLATES)) {
-      expect(projectInitArgs.build({ template })).toEqual(["project", template, "--yes"]);
+      expect(projectInitArgs.build({ template })).toEqual(["project", template, "--yes", "--json"]);
     }
     expect(JSON.stringify(projectInitArgs.build({ force: true }))).not.toContain("--force");
   });

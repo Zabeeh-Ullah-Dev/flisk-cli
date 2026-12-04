@@ -37,6 +37,18 @@ Looking for an easy place to start?
 - Check [help wanted](https://github.com/flisk-sh/flisk-cli/labels/help%20wanted) issues for tasks needing community help.
 - Visit the [Start here tracking issue (#120)](https://github.com/flisk-sh/flisk-cli/issues/120) for a curated list of beginner-friendly tasks and quests.
 
+### What makes a good first issue
+
+An issue should carry the `good first issue` label only when it meets all five criteria:
+
+- **Names the file and function to edit:** Points directly to the file path and function, command, or section to change in the issue body.
+- **Fits in 1 to 2 files:** Bounded enough to finish in a few hours (1–2 source files plus tests or docs) without deep repository context.
+- **Has a clear way to verify:** Includes acceptance criteria and a local command or automated test to confirm the fix.
+- **Needs no secrets or deployed access:** Can be reproduced and verified locally without repository secrets, external accounts, or a full Docker/Tilt stack.
+- **Has a difficulty label:** Always paired with `difficulty: easy` (larger tasks use `difficulty: medium` or `difficulty: hard` with `help wanted`, not `good first issue`). Issues that do not meet these criteria lose `good first issue` (keeping `help wanted`) or gain a file pointer and difficulty label.
+
+Maintainers can audit open issues against this definition with `scripts/gfi-audit.sh` (target: keep `good first issue` under 25% of open issues, with 100% naming a file/area and carrying a `difficulty:*` label).
+
 ## Start here
 
 Browse the [documentation index](../docs/README.md) for a grouped map of every guide, reference and troubleshooting page.
@@ -65,10 +77,10 @@ New here? The [contributor quick start](../docs/contributing/quick-start.md) goe
 [![Open in VS Code](https://img.shields.io/badge/Open%20in-VS%20Code-2f363d?style=for-the-badge&labelColor=2f363d)](vscode://vscode.git/clone?url=https://github.com/flisk-sh/flisk-cli)
 [![Use with Claude Code](https://img.shields.io/badge/Use%20with-Claude%20Code-2f363d?style=for-the-badge&labelColor=2f363d)](https://claude.ai/code)
 [![Use with Codex](https://img.shields.io/badge/Use%20with-Codex-2f363d?style=for-the-badge&labelColor=2f363d)](https://chatgpt.com/codex)
-[![Use with Devin](https://img.shields.io/badge/Use%20with-Devin-2f363d?style=for-the-badge&labelColor=2f363d)](https://app.devin.ai/?prompt=Contribute%20to%20the%20Flisk%20CLI.%20Read%20the%20contributing%20guide%20at%20https%3A%2F%2Fgithub.com%2Fflisk-sh%2Fflisk%2Fblob%2Fmain%2FCONTRIBUTING.md%20and%20walk%20me%20through%20my%20first%20change%20step%20by%20step.)
+[![Use with Devin](https://img.shields.io/badge/Use%20with-Devin-2f363d?style=for-the-badge&labelColor=2f363d)](https://app.devin.ai/?prompt=Contribute%20to%20the%20Flisk%20CLI.%20Read%20the%20contributing%20guide%20at%20https%3A%2F%2Fgithub.com%2Fflisk-sh%2Fflisk-cli%2Fblob%2Fmain%2F.github%2FCONTRIBUTING.md%20and%20walk%20me%20through%20my%20first%20change%20step%20by%20step.)
 [![Use with Coder](https://img.shields.io/badge/Use%20with-Coder-2f363d?style=for-the-badge&labelColor=2f363d)](https://coder.com)
 [![Use with Zed](https://img.shields.io/badge/Use%20with-Zed-2f363d?style=for-the-badge&labelColor=2f363d)](https://zed.dev)
-[![Use with Cursor](https://img.shields.io/badge/Use%20with-Cursor-2f363d?style=for-the-badge&labelColor=2f363d)](cursor://anysphere.cursor-deeplink/prompt?text=Contribute%20to%20the%20Flisk%20CLI.%20Read%20the%20contributing%20guide%20at%20https%3A%2F%2Fgithub.com%2Fflisk-sh%2Fflisk%2Fblob%2Fmain%2FCONTRIBUTING.md%20and%20walk%20me%20through%20my%20first%20change%20step%20by%20step.)
+[![Use with Cursor](https://img.shields.io/badge/Use%20with-Cursor-2f363d?style=for-the-badge&labelColor=2f363d)](cursor://anysphere.cursor-deeplink/prompt?text=Contribute%20to%20the%20Flisk%20CLI.%20Read%20the%20contributing%20guide%20at%20https%3A%2F%2Fgithub.com%2Fflisk-sh%2Fflisk-cli%2Fblob%2Fmain%2F.github%2FCONTRIBUTING.md%20and%20walk%20me%20through%20my%20first%20change%20step%20by%20step.)
 [![Use with Windsurf](https://img.shields.io/badge/Use%20with-Windsurf-2f363d?style=for-the-badge&labelColor=2f363d)](https://windsurf.com)
 [![Use with Codeanywhere](https://img.shields.io/badge/Use%20with-Codeanywhere-2f363d?style=for-the-badge&labelColor=2f363d)](https://codeanywhere.com)
 [![Use with Augment Code](https://img.shields.io/badge/Use%20with-Augment%20Code-2f363d?style=for-the-badge&labelColor=2f363d)](https://www.augmentcode.com)
@@ -129,10 +141,13 @@ Maintainers aim to reply within one working day.
 
 ## Code review
 
-Every change goes through a pull request. Before a pull request is merged:
+Every change goes through a pull request targeting `main`. Before a pull request is merged (see [`.github/rulesets/main.json`](rulesets/main.json) and [branch rulesets](rulesets/README.md)):
 
-- The required checks pass: lint, typecheck, tests and fuzz (see `.github/workflows/ci.yml`).
-- At least one person other than the author has reviewed the change. Authors cannot approve their own pull requests.
+- The required status checks enforced by the `main: require pull request` ruleset pass:
+  - **`📋 Summary`** (`.github/workflows/ci.yml`): aggregate CI gate covering lint, typecheck, fuzz, schema, CLI unit tests, repo script checks, and package smoke tests.
+  - **`🧐 PR summary review`** (`.github/workflows/ci.yml`): verifies the PR description includes a plain-language summary and completed verification notes.
+- At least one person other than the author has approved the change. Authors cannot approve their own pull requests, and pushing new commits dismisses stale approvals (`dismiss_stale_reviews_on_push`).
+- Repository admins use `pull_request`-only bypass mode (never `always`), so direct pushes to `main` are blocked and any emergency bypass happens inside a pull request.
 - The reviewer checks that the change does what the linked issue asks, that it has tests (see [Tests](#tests)), and that it does not weaken security checks or validation.
 - Review comments that request changes are resolved before merge, or the author explains why they do not apply.
 
@@ -148,7 +163,7 @@ Branch from `main` and use a short prefix for the kind of work: `fix/`, `feat/`,
 
 Write a short imperative sentence that says what the commit does, such as "Honor traefik.healthCheck in doctor" or "Make app builds wait for the golden layers". Add `(#123)` at the end when the commit belongs to an issue. Sign off every commit with `git commit -s`; see [Sign your commits](#sign-your-commits).
 
-Do not bump the version in `package.json` or `cli/package.json`. CI opens a `Release x.y.z (automatic version bump)` commit after a release, and [the release workflow skips those commits](../.github/workflows-disabled/release-binaries.yml) so they cannot publish an empty next version. A hand-edited version fights that flow.
+Do not bump the version in `package.json` or `cli/package.json`. CI opens a `Release x.y.z (automatic version bump)` commit after a release, and [the release workflow skips those commits](../.github/workflows/release-binaries.yml) so they cannot publish an empty next version. A hand-edited version fights that flow.
 
 ### A first pull request, end to end
 
@@ -456,9 +471,9 @@ each label's description.
 | `bug` | Something does not work as expected. | Bug report forms and confirmed defects. |
 | `enhancement` | A feature or improvement. | Feature request forms and accepted improvements. |
 | `documentation` | Missing, incorrect, or unclear documentation. | Documentation forms and docs work. |
-| `good first issue` | A small, self-contained task with little repo knowledge needed. | Maintainers identify a suitable first contribution. |
-| `help wanted` | A task that needs community help, often larger than a first issue. | Maintainers welcome someone taking it on. |
-| `difficulty: easy`, `difficulty: medium`, `difficulty: hard` | A few hours, a day or two, or work requiring deep repo knowledge or design. | Maintainers estimate the task's difficulty; these complement the contributor labels. |
+| `good first issue` | A small, self-contained task meeting all five rules in [What makes a good first issue](#what-makes-a-good-first-issue). | Maintainers apply alongside `difficulty: easy` (audited with `scripts/gfi-audit.sh`). |
+| `help wanted` | A task that needs community help, often larger than a first issue. | Maintainers welcome someone taking it on; stays when `good first issue` is removed. |
+| `difficulty: easy`, `difficulty: medium`, `difficulty: hard` | A few hours, a day or two, or work requiring deep repo knowledge or design. | Required on every `good first issue` (`difficulty: easy`); complements `help wanted` on larger tasks. |
 | `question` | A request for clarification. | Maintainers triage a question rather than an implementation task. |
 | `duplicate` | Another issue or PR already covers the work. | Maintainers link the original discussion. |
 | `invalid`, `wontfix` | An invalid report or work the project will not take on. | Maintainers explain why the issue does not proceed. |

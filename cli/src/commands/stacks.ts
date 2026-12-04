@@ -19,7 +19,7 @@ export const stacksCommand = addProjectOption(
   .alias("ls") // Keep 'flisk ls' as shorthand
   .argument("[stack]", "Only show this stack (default: all stacks)")
   .option("-v, --verbose", "Show detailed information about each stack", false)
-  .option("--services", "Include list of services in each stack", false)
+  .option("--services", "Include the list of resources in each stack", false)
   .option("--stack <name>", "Only show this stack")
   .option("--json", "Output a versioned JSON stack report", false)
   .addHelpText(
@@ -85,19 +85,18 @@ export const stacksCommand = addProjectOption(
 
         for (const stack of visibleStacks) {
           console.log(chalk.bold(`${stack.name}`));
-          showDetail(`${stack.description}`);
+          const count = formatCount(stack.resourceCount, "resource");
+          if (stack.description && stack.description !== count) showDetail(stack.description);
+          showDetail(count);
 
           if (verbose) {
-            // --verbose adds real detail over the default listing: the service count
-            // (same "services" wording as the default branch) plus each resource's type and port.
-            showDetail(formatCount(stack.resources.length, "service"));
             for (const service of stack.resources) {
               const type = service.config?.appType ?? service.type ?? "unknown";
               const port = service.port ? `  :${service.port}` : "";
               showDetail(`${service.name}  ${type}${port}`, 4);
             }
           } else if (options.services) {
-            showDetail("Services:");
+            showDetail("Resources:");
             for (const service of stack.resources) {
               showDetail(`${service.name}`, 4);
             }
@@ -109,15 +108,15 @@ export const stacksCommand = addProjectOption(
         showStep(`Found ${formatCount(visibleNames.length, "stack")}:\n`);
 
         for (const name of visibleNames) {
-          const serviceCount = discovery.resourcesByStack.get(name)?.length || 0;
+          const resourceCount = discovery.resourcesByStack.get(name)?.length || 0;
           console.log(chalk.bold(`  ${name}`));
-          showDetail(`${formatCount(serviceCount, "service")}`, 4);
+          showDetail(formatCount(resourceCount, "resource"), 4);
         }
 
         showDetail(
           stackName !== undefined
-            ? `\nRun with --verbose for more details, --services to list its services, or "flisk resources --stack ${stackName}" to list its resources.`
-            : "\nRun with --verbose for more details, or --services to see all services in each stack.",
+            ? `\nRun with --verbose for more details, --services to list its resources, or "flisk resources --stack ${stackName}" to list its resources.`
+            : "\nRun with --verbose for more details, or --services to see all resources in each stack.",
           0,
         );
       }

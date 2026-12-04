@@ -300,10 +300,10 @@ export declare function frameworkInventoryReport(options: {
 }): Record<string, unknown>;
 /**
  * What `flisk resource <name> --json` reports. `action` is `registered` for a directory that already had a
- * service.json. `port` is null for an SDK. `discovered` is whether discovery.paths covers `path`, so `flisk up` starts it.
+ * service.json, and `would-create` is a `--dry-run` that wrote nothing. `port` is null for an SDK. `discovered` is whether discovery.paths covers `path`, so `flisk up` starts it.
  */
 export interface ResourceReport {
-    action: "created" | "registered";
+    action: "created" | "registered" | "would-create";
     name: string;
     type: string;
     stack: string;
@@ -312,6 +312,8 @@ export interface ResourceReport {
     framework: string | null;
     language: string | null;
     discovered: boolean;
+    /** The route prefix a frontend is served on (--base-path), normalized with a leading slash. */
+    basePath?: string;
     /** Non-fatal notes, such as a stack name that looks like a typo of an existing one (#4378). */
     warnings?: string[];
 }

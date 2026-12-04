@@ -30,7 +30,7 @@ jobs:
       id-token: write # keyless Sigstore signing (GitHub OIDC)
     env:
       VERSION: ${{ inputs.version }}
-      GH_TOKEN: ${{ secrets.BINARY_RELEASE_TOKEN }}
+      GH_TOKEN: ${{ secrets.BINARY_RELEASE_TOKEN || secrets.RELEASE_PAT }}
     steps:
       - name: Validate version
         run: |

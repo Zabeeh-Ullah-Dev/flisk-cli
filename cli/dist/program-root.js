@@ -10,9 +10,27 @@
  * can never drift.
  */
 import chalk from "chalk";
-import { Command } from "commander";
+import { Command, Help } from "commander";
 import pkg from "../package.json" with { type: "json" };
 import { showHelp } from "./commands/help.js";
+// Commander creates implicit help separately for each command.
+export function standardizeCommandHelp(command) {
+    command.configureHelp({
+        ...command.configureHelp(),
+        optionDescription(option) {
+            if (option.flags === "-h, --help")
+                return "Show help";
+            return Help.prototype.optionDescription.call(this, option);
+        },
+        subcommandDescription(subcommand) {
+            if (subcommand.name() === "help")
+                return "Show help for a command";
+            return Help.prototype.subcommandDescription.call(this, subcommand);
+        },
+    });
+    for (const subcommand of command.commands)
+        standardizeCommandHelp(subcommand);
+}
 /** Builds the root program with no subcommands attached yet. */
 export function createRootProgram() {
     const program = new Command();
@@ -20,7 +38,7 @@ export function createRootProgram() {
         .name("flisk")
         .description("Flisk: local development for multi-service apps, started with one command.")
         .enablePositionalOptions()
-        .version(pkg.version, "-v, --version", "Display version number")
+        .version(pkg.version, "-v, --version", "Show the version number")
         .option("--verbose", "Show the error details that commands hide", false)
         .option("--template <name>", "Create a project from a starter template in one command (see the names with: flisk project --list)")
         .option("--project <dir>", "Directory to create the project in (default: the template name)")
@@ -30,7 +48,7 @@ export function createRootProgram() {
         writeOut: (str) => process.stdout.write(str),
         writeErr: (str) => process.stderr.write(str),
     });
-    program.helpCommand("help [command]", "Show colorful help").on("--help", () => {
+    program.helpCommand("help [command]", "Show help for a command").on("--help", () => {
         showHelp();
         process.exit(0);
     });

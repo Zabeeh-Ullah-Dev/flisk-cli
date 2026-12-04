@@ -1,9 +1,8 @@
 import { BACKEND_FRAMEWORKS } from "../backend-frameworks/registry.js";
 import { BACKEND_LANGUAGES } from "../backend-languages/registry.js";
 import { FRONTEND_FRAMEWORKS } from "../frontend-frameworks/registry.js";
-import { DATABASE_FRAMEWORKS, PRESET_RESOURCE_TYPES, RESOURCE_CREATE_TYPE_VALUES, } from "../types/index.js";
+import { DATABASE_FRAMEWORKS, PRESET_RESOURCE_TYPES, RESOURCE_CREATE_TYPE_VALUES, RESOURCE_FILTER_TYPE_VALUES, } from "../types/index.js";
 import { CONNECT_HOSTS } from "../utils/agent-connect.js";
-import { VALID_RESOURCE_TYPES } from "../utils/constants.js";
 import { PROJECT_TEMPLATES } from "../utils/project-templates.js";
 import { SUPPORTED_SHELLS } from "./completion-shells.js";
 /**
@@ -32,12 +31,12 @@ const POSITIONAL_VALUES = {
  *
  * `flisk resource` creates a resource and accepts `RESOURCE_CREATE_TYPE_VALUES` plus `sdk`,
  * while `flisk resources` filters the resources of the project and accepts
- * every type a resource can have (`VALID_RESOURCE_TYPES`), which also holds `library` and
+ * resource creation presets and stored types, including `library` and
  * `migrator`. The completion offers exactly what the command accepts, so it never suggests a type
  * the command rejects.
  */
 const COMMAND_VALUES = {
-    resources: { "--type": [...VALID_RESOURCE_TYPES] },
+    resources: { "--type": [...RESOURCE_FILTER_TYPE_VALUES] },
     completion: { "--shell": [...SUPPORTED_SHELLS] },
     doctor: { "--scope": ["project", "machine"] },
     create: {

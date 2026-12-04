@@ -65,7 +65,7 @@ When someone opens, reopens, or edits a PR, the [AI review buttons workflow](../
 Each button is a plain link. It opens the AI's website in a new tab with this message already typed:
 
 ```text
-Review this pull request. Read the title and diff at https://github.com/flisk-sh/flisk-cli/pull/123.
+Review this pull request. Read the title and diff at <PR URL>.
 ```
 
 | Button | Opens |

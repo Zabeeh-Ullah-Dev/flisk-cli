@@ -1,8 +1,12 @@
 # Discord bot trigger
 
-A Cloudflare Worker that starts the [Discord badge bot](../../.github/workflows/discord-founding-role.yml) every 3 minutes. **It is not in use:** the bot runs once an hour on GitHub's own schedule. Deploy this only to get faster replies. GitHub's own schedule can go hours without firing, and contributors are told the bot answers within a few minutes.
+A Cloudflare Worker (`flisk-discord-bot-trigger`, maintained by the repository maintainers) that dispatches the [Discord badge bot](../../.github/workflows/discord-founding-role.yml) every **3 minutes** (`crons = ["*/3 * * * *"]` in `wrangler.toml`).
 
-Every run handles new claims. The first run from minute 17 of each hour also runs the level sync and starts the [Cilytics](https://cilytics.flisk.si/) collect in `flisk-sh/cilytics`, whose own hourly schedule did not fire either. The Worker only dispatches; the Discord work stays in GitHub Actions, so the Worker stays far from its daily limits.
+**Active in production:** this Worker is the sole automated trigger for `discord-founding-role.yml` (20 `workflow_dispatch` runs/hour = 480 runs/day, ~112 GitHub Actions runner minutes/day at a ~14 s median run duration). The workflow's own GitHub `schedule` trigger was removed because GitHub's cron did not fire reliably and contributors expect badge replies within minutes.
+
+Every run handles new claims (`claims_only=true` on 19 of 20 runs/hour). The first run from minute 17 of each hour (minute `:18` UTC) sends `claims_only=false` to also run the hourly tier/belt level sync, and starts the [Cilytics](https://cilytics.flisk.si/) collect in `flisk-sh/cilytics`, whose own hourly schedule did not fire either. The Worker only dispatches; the Discord work stays in GitHub Actions, so the Worker stays far from its daily limits.
+
+> **Actions tab tip:** Because this Worker generates ~90% of recent workflow runs in `flisk-sh/flisk-cli`, filter the GitHub Actions tab by workflow (for example `PR | CI | Checks` or `GEL`) when inspecting CI runs. To pause or stop the 3-minute polling, remove the cron trigger in the Cloudflare dashboard or delete the Worker with `npx wrangler@4 delete`.
 
 ## Set up
 

@@ -142,6 +142,15 @@ function assertNoStarterConflicts(
 function oneOf(flag: string, value: string, ids: readonly string[], extra: string[] = []): string {
   const allowed = [...ids, ...extra];
   if (allowed.includes(value)) return value;
+  if (flag === "extras") {
+    const categoryOptions = ids.filter((id) => id.startsWith(`${value}:`));
+    if (categoryOptions.length > 0) {
+      const choices = new Intl.ListFormat("en", { type: "disjunction" }).format(categoryOptions);
+      throw new FliskError(`Unknown --extras "${value}". Did you mean ${choices}?`, [
+        `flisk create --extras ${categoryOptions[0]}`,
+      ]);
+    }
+  }
   const similar = suggestClosest(value, ids);
   const hint = similar ? ` Did you mean "${similar}"?` : "";
   throw new FliskError(`Unknown --${flag} "${value}". Use one of: ${allowed.join(", ")}.${hint}`, [
@@ -255,6 +264,7 @@ export async function collectAnswers(
   nameArg: string | undefined,
   options: CreateOptions,
   interactive: boolean,
+  onExtrasRuntimeSwitch?: () => void,
 ): Promise<CreateAnswers> {
   if (nameArg !== undefined && !isValidProjectName(nameArg)) {
     const { message, suggestions } = projectNameError(nameArg);
@@ -405,7 +415,10 @@ export async function collectAnswers(
   }
   if (options.runtime)
     runtime = oneOf("runtime", options.runtime, CREATE_RUNTIMES) as CreateRuntime;
-  else if (extras.length > 0 && !starter) runtime = "docker";
+  else if (extras.length > 0 && !starter && runtime === "local") {
+    runtime = "docker";
+    if (options.extras !== undefined) onExtrasRuntimeSwitch?.();
+  }
   if (runtime === "local" && extras.length > 0 && !starter) {
     throw new FliskError("--extras (queues, databases, workers) need the Docker runtime.", [
       "Use --runtime docker, or leave --extras out to run on your computer.",

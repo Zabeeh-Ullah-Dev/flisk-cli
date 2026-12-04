@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 import type { Command, Option } from "commander";
 import { expect, it } from "vitest";
+import { buildProgram } from "../../boot/program.js";
 import { createProgram } from "../../program.js";
 
 function collectCommands(root: Command): Command[] {
@@ -40,3 +41,21 @@ it("no option description repeats the '(default' that help output appends", () =
   }
   expect(offenders).toEqual([]);
 });
+
+it.each([createProgram, buildProgram])(
+  "uses consistent help descriptions across the command tree",
+  (build) => {
+    const program = build();
+    for (const command of collectCommands(program)) {
+      const help = command.helpInformation();
+      expect(help, commandPath(command)).not.toContain("display help for command");
+      expect(help, commandPath(command)).not.toContain("Show colorful help");
+      for (const line of help.split("\n")) {
+        if (/^\s+-h, --help\s/.test(line)) expect(line.trim()).toMatch(/--help\s+Show help$/);
+        if (/^\s+help \[command\]\s/.test(line))
+          expect(line.trim()).toMatch(/\[command\]\s+Show help for a command$/);
+      }
+    }
+    expect(program.helpInformation()).toMatch(/-v, --version\s+Show the version number/);
+  },
+);

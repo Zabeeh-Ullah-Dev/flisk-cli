@@ -98,7 +98,7 @@ describe("checkDiskSpace", () => {
     const skipped = checkDiskSpace(() => {
       throw new Error("EACCES");
     });
-    expect(skipped).toMatchObject({ didPass: true, isSkipped: true });
+    expect(skipped).toMatchObject({ didPass: null, isSkipped: true });
   });
 });
 

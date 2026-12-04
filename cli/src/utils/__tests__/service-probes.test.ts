@@ -32,7 +32,7 @@ describe("summarizeServiceProbes", () => {
   it("skips when probe list is empty", () => {
     const result = summarizeServiceProbes([]);
     expect(result.isSkipped).toBe(true);
-    expect(result.didPass).toBe(true);
+    expect(result.didPass).toBe(null);
     expect(result.message).toContain("No services responded - skipped ping of 0 services");
     expect(result.fix).toContain("flisk up");
   });
@@ -40,7 +40,7 @@ describe("summarizeServiceProbes", () => {
   it("skips when every probe failed to connect (stack down or Traefik not bound)", () => {
     const result = summarizeServiceProbes([refused("orders-api"), refused("users-api")]);
     expect(result.isSkipped).toBe(true);
-    expect(result.didPass).toBe(true);
+    expect(result.didPass).toBe(null);
     expect(result.message).toContain("No services responded - skipped ping of 2 services");
     expect(result.fix).toContain("If `flisk up` is already running");
   });

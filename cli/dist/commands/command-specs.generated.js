@@ -22,7 +22,7 @@ export const COMMAND_SPECS = [
             },
             {
                 flags: "--services",
-                description: "Include list of services in each stack",
+                description: "Include the list of resources in each stack",
                 defaultValue: false,
             },
             {
@@ -105,7 +105,7 @@ export const COMMAND_SPECS = [
     {
         name: "projects",
         path: ["projects"],
-        description: "Show project information and configuration status",
+        description: "Show project information and configuration status. Outside a project it lists the Flisk projects running on this machine and exits 0. --check exits 1 when there is no project or it is incomplete; with --stale it exits 0 when no stale projects are found",
         aliases: ["info"],
         hidden: false,
         hasAction: true,
@@ -1046,7 +1046,7 @@ export const COMMAND_SPECS = [
             },
             {
                 flags: "--base-path <path>",
-                description: "Base path for frontend routing (e.g., /storefront). Default is the resource name: web in stack app uses /web. Frontend only.",
+                description: "Base path for frontend routing (e.g., /storefront). Default is the resource name: web in stack app uses /web. Frontend only",
             },
             {
                 flags: "--feature <feature...>",
@@ -1686,7 +1686,7 @@ export const COMMAND_SPECS = [
     {
         name: "version",
         path: ["version"],
-        description: "Display version number",
+        description: "Show the version number",
         aliases: ["v"],
         hidden: false,
         hasAction: true,

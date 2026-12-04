@@ -2,9 +2,15 @@
 // SPDX-License-Identifier: MIT
 import chalk from "chalk";
 import { Command, Option } from "commander";
-import { isResourceCreateType } from "../types/index.js";
+import {
+  DATABASE_RESOURCE_TYPE,
+  type DiscoveredResource,
+  INFERENCE_RESOURCE_TYPE,
+  isResourceCreateType,
+  RESOURCE_FILTER_TYPE_VALUES,
+} from "../types/index.js";
 import { attachNoPositionalHint } from "../utils/command-helpers.js";
-import { VALID_RESOURCE_TYPES } from "../utils/constants.js";
+import { BRING_YOUR_OWN_TYPE } from "../utils/constants.js";
 import { createDiscoveryContext } from "../utils/discovery-context.js";
 import { errorFactories, FliskError, requireProjectRoot, runCommand } from "../utils/errors.js";
 import {
@@ -14,6 +20,7 @@ import {
   showEmptyState,
   showStep,
 } from "../utils/formatting.js";
+import { INFRA_PRESETS, isInfraFramework, isPresetResourceType } from "../utils/infra-presets.js";
 import { createMachineEnvelope, writeMachineError } from "../utils/machine-output.js";
 import { isNativeService } from "../utils/native-service.js";
 import { findProjectRoot } from "../utils/paths.js";
@@ -35,6 +42,25 @@ export interface ListResourcesOptions {
   json?: boolean;
 }
 
+function matchesResourceType(resource: DiscoveredResource, filter: string): boolean {
+  const storedType = resource.config?.appType ?? resource.type;
+  if (storedType === filter) return true;
+  if (storedType !== BRING_YOUR_OWN_TYPE) return false;
+  if (filter === "byo") return true;
+
+  if (filter === INFERENCE_RESOURCE_TYPE) {
+    // The inference preset provides this URL even when its image, port, or health path is customized.
+    return Object.hasOwn(resource.config?.provides ?? {}, "OPENAI_BASE_URL");
+  }
+
+  if (filter === DATABASE_RESOURCE_TYPE || isPresetResourceType(filter)) {
+    const framework = resource.config?.framework;
+    return isInfraFramework(framework) && INFRA_PRESETS[framework].type === filter;
+  }
+
+  return false;
+}
+
 export async function runResourcesList(options: ListResourcesOptions): Promise<void> {
   const action = async (): Promise<void> => {
     const projectRoot = options.json ? findProjectRoot() : requireProjectRoot();
@@ -42,11 +68,9 @@ export async function runResourcesList(options: ListResourcesOptions): Promise<v
       writeMachineError(errorFactories.notInProject());
     }
 
-    if (options.type !== undefined && !includes(VALID_RESOURCE_TYPES, options.type)) {
+    if (options.type !== undefined && !includes(RESOURCE_FILTER_TYPE_VALUES, options.type)) {
       throw new FliskError(`Invalid resource type "${options.type}"`, [
-        options.type === "queue" || options.type === "inference"
-          ? `Resources created with --type ${options.type} are saved as bring-your-own resources: flisk resources --type bring-your-own`
-          : `Valid types: ${VALID_RESOURCE_TYPES.join(", ")}`,
+        `Valid types: ${RESOURCE_FILTER_TYPE_VALUES.join(", ")}`,
       ]);
     }
 
@@ -77,10 +101,9 @@ export async function runResourcesList(options: ListResourcesOptions): Promise<v
       }
     }
 
-    if (options.type !== undefined) {
-      resources = resources.filter(
-        (resource) => (resource.config?.appType ?? resource.type) === options.type,
-      );
+    const filter = options.type;
+    if (filter !== undefined) {
+      resources = resources.filter((resource) => matchesResourceType(resource, filter));
     }
 
     if (options.json) {

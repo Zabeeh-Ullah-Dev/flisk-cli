@@ -54,7 +54,7 @@ describe("cold preflight", () => {
   it("treats an unverified Docker version as a failed prerequisite", () => {
     const check = requireVerifiedDockerVersions({
       name: "Docker Versions",
-      didPass: true,
+      didPass: null,
       isSkipped: true,
       message: "Could not read Docker Engine/Compose versions",
     });

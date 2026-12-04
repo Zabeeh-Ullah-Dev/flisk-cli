@@ -6,8 +6,11 @@ import { isAbsolute, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFliskTools } from "../../mcp/tools.js";
 import { captureExit, parseEnvelope, runFlisk } from "../../test-support/index.js";
-import { isResourceCreateType } from "../../types/index.js";
-import { VALID_RESOURCE_TYPES } from "../../utils/constants.js";
+import {
+  isResourceCreateType,
+  RESOURCE_CREATE_TYPE_VALUES,
+  RESOURCE_FILTER_TYPE_VALUES,
+} from "../../types/index.js";
 import { clearDiscoveryCache } from "../../utils/discovery-context.js";
 import { resourcesCommand } from "../resources.js";
 
@@ -29,7 +32,14 @@ describe("resources command", () => {
   });
 
   function setupProject(
-    resources: Array<{ name: string; type: string; stack?: string; port?: number }>,
+    resources: Array<{
+      name: string;
+      type: string;
+      stack?: string;
+      port?: number;
+      framework?: string;
+      provides?: Record<string, string>;
+    }>,
     root = tempDir,
   ) {
     mkdirSync(join(root, ".flisk"), { recursive: true });
@@ -60,6 +70,8 @@ describe("resources command", () => {
           runtime: "bun",
           stack: r.stack,
           port: r.port,
+          framework: r.framework,
+          provides: r.provides,
         }),
       );
     }
@@ -130,31 +142,51 @@ describe("resources command", () => {
     await expectResourcesExit(["--type", "invalid-type"]);
   });
 
-  it.each(["queue", "inference"])("suggests the stored resource type for --type %s", (type) => {
-    setupProject([]);
-    const result = runFlisk(["resources", "--type", type], { cwd: tempDir });
-
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain(`Invalid resource type "${type}"`);
-    expect(result.stderr).toContain("saved as bring-your-own resources");
-    expect(result.stderr).toContain("flisk resources --type bring-your-own");
-  });
-
-  it.each(["queue", "inference"])(
-    "includes the filter hint for --type %s in JSON errors",
-    (type) => {
+  it.each([...RESOURCE_CREATE_TYPE_VALUES, "sdk", "byo"])(
+    "accepts the creatable type %s in the list filter",
+    async (type) => {
       setupProject([]);
-      const result = runFlisk(["resources", "--type", type, "--json"], { cwd: tempDir });
-
-      expect(result.status).toBe(1);
-      const envelope = parseEnvelope(result.stdout);
-      expect(envelope.errors[0]).toMatchObject({
-        message: `Invalid resource type "${type}"`,
-        suggestions: [expect.stringContaining("flisk resources --type bring-your-own")],
-      });
+      const envelope = await runResourcesJson(["--type", type]);
+      expect(envelope.errors).toEqual([]);
+      expect(envelope.data.resources).toEqual([]);
     },
   );
 
+  it.each([
+    ["queue", "broker"],
+    ["storage", "bucket"],
+    ["mail", "smtp"],
+    ["payment", "payments"],
+    ["database", "cache"],
+    ["inference", "models"],
+  ])("filters %s resources by their preset metadata", async (type, name) => {
+    setupProject([
+      { name: "broker", type: "bring-your-own", framework: "nats" },
+      { name: "bucket", type: "bring-your-own", framework: "minio" },
+      { name: "smtp", type: "bring-your-own", framework: "mailpit" },
+      { name: "payments", type: "bring-your-own", framework: "stripe-mock" },
+      { name: "cache", type: "bring-your-own", framework: "redis" },
+      {
+        name: "models",
+        type: "bring-your-own",
+        provides: { OPENAI_BASE_URL: "http://models:11434/v1" },
+      },
+      { name: "custom", type: "bring-your-own" },
+    ]);
+    const envelope = await runResourcesJson(["--type", type]);
+    expect(envelope.data.resources.map((resource: { name: string }) => resource.name)).toEqual([
+      name,
+    ]);
+  });
+
+  it("accepts byo as an alias of bring-your-own", async () => {
+    setupProject([
+      { name: "custom", type: "bring-your-own" },
+      { name: "api", type: "backend" },
+    ]);
+    const envelope = await runResourcesJson(["--type", "byo"]);
+    expect(envelope.data.resources).toEqual([expect.objectContaining({ name: "custom" })]);
+  });
   it("exits when requested stack does not exist", async () => {
     setupProject([{ name: "api", type: "backend", stack: "shop", port: 4000 }]);
     await expectResourcesExit(["--stack", "nonexistent"]);
@@ -384,7 +416,7 @@ describe("resources command", () => {
 
 describe("resource type lists", () => {
   it("only library and migrator are filterable but not creatable", () => {
-    const filterOnly = VALID_RESOURCE_TYPES.filter((type) => !isResourceCreateType(type));
+    const filterOnly = RESOURCE_FILTER_TYPE_VALUES.filter((type) => !isResourceCreateType(type));
     expect([...filterOnly].sort()).toEqual(["library", "migrator"]);
   });
 

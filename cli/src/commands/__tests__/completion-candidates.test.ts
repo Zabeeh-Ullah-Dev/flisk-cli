@@ -5,9 +5,8 @@ import { BACKEND_FRAMEWORKS } from "../../backend-frameworks/registry.js";
 import { BACKEND_LANGUAGES } from "../../backend-languages/registry.js";
 import { FRONTEND_FRAMEWORKS } from "../../frontend-frameworks/registry.js";
 import { createProgram } from "../../program.js";
-import { RESOURCE_CREATE_TYPE_VALUES } from "../../types/index.js";
+import { RESOURCE_CREATE_TYPE_VALUES, RESOURCE_FILTER_TYPE_VALUES } from "../../types/index.js";
 import { CONNECT_HOSTS } from "../../utils/agent-connect.js";
-import { VALID_RESOURCE_TYPES } from "../../utils/constants.js";
 import { PROJECT_TEMPLATES } from "../../utils/project-templates.js";
 import { renderCompletionScript } from "../completion.js";
 import { buildCompletionCandidates } from "../completion-candidates.js";
@@ -434,7 +433,7 @@ describe("shell completion candidates", () => {
     const resourceTypes = valuesOf(shell, "resource", "--type");
     expect(resourceTypes).toContain("inference");
     expect(resourceTypes).toEqual([...RESOURCE_CREATE_TYPE_VALUES, "sdk"]);
-    expect(valuesOf(shell, "resources", "--type"), shell).toEqual([...VALID_RESOURCE_TYPES]);
+    expect(valuesOf(shell, "resources", "--type"), shell).toEqual([...RESOURCE_FILTER_TYPE_VALUES]);
   });
 
   it.each(SHELLS)("offers the fixed command flag values in %s", (shell) => {

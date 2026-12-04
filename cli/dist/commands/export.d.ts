@@ -26,5 +26,15 @@ export declare function runExport(args: string[], spawnFn?: SpawnFn, env?: NodeJ
 export declare function buildForwardedExportArgs(args: string[], options?: {
     dryRun?: boolean;
 }): string[];
+/**
+ * The directory an export target reads service.json from: its `[dir]` argument, or the current directory.
+ * Returns null for anything that is not render, wrangler or compose, and for --help, which need no project.
+ */
+export declare function exportProjectDir(args: string[], cwd?: string): string | null;
+/**
+ * Resolves symlinks in an existing directory, as the exporter does before it searches ancestors, so a link into a
+ * project subdirectory is searched from its real location. A path that does not exist is returned unchanged.
+ */
+export declare function canonicalDir(dir: string): string;
 export declare const exportCommand: Command;
 export {};

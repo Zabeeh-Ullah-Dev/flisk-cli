@@ -156,14 +156,17 @@ describe("tool list", () => {
       type: "backend",
       stack: "shop",
     });
-    // resource_create returns the command's --json envelope; project_init still returns its text output.
+    // resource_create and project_init both return the command's --json envelope.
     expect(created).toEqual({
       data: { schemaVersion: 1, data: {}, errors: [] },
       isError: false,
     });
     await call("stack_assign", { stack: "shop", resources: ["api"] });
     const initialized = await call("project_init", { projectPath: fixture.projectDir });
-    expect(initialized).toEqual({ data: { exitCode: 0, output: stdout }, isError: false });
+    expect(initialized).toEqual({
+      data: { schemaVersion: 1, data: {}, errors: [] },
+      isError: false,
+    });
     await call("project_init", { template: "agent-stack" });
     await call("config_regenerate", {});
     await call("config_regenerate", { dryRun: false });
@@ -173,8 +176,8 @@ describe("tool list", () => {
         cwd: fixture.projectDir,
       },
       { args: ["stack", "shop", "--resources=api", "--json"], cwd: undefined },
-      { args: ["project", "--yes"], cwd: fixture.projectDir, timeoutMs: 300_000 },
-      { args: ["project", "agent-stack", "--yes"], cwd: undefined, timeoutMs: 300_000 },
+      { args: ["project", "--yes", "--json"], cwd: fixture.projectDir, timeoutMs: 300_000 },
+      { args: ["project", "agent-stack", "--yes", "--json"], cwd: undefined, timeoutMs: 300_000 },
       { args: ["config", "regenerate", "--dry-run", "--json"], cwd: undefined },
       { args: ["config", "regenerate", "--json"], cwd: undefined },
     ]);

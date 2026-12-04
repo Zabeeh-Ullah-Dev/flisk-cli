@@ -29,7 +29,17 @@ export const stackCommand = addYesOption(new Command("stack"))
     .addHelpText("after", "\nExamples:\n  flisk stack --list\n  flisk stack shop --resources orders-api web\n  flisk stack shop --move --resources orders-api --yes\n  flisk stack --remove --resources orders-api --yes")
     .action(async (stackName, extra, options) => {
     const action = async () => {
-        assertNoExtraStackArguments(stackName, extra);
+        assertNoExtraStackArguments(stackName, extra, {
+            isTTY: process.stdin.isTTY === true && !options.json,
+            stackOf: (name) => {
+                try {
+                    return createDiscoveryContext().resources.find((r) => r.name === name)?.stack;
+                }
+                catch {
+                    return undefined;
+                }
+            },
+        });
         const projectRoot = options.json ? findProjectRoot() : requireProjectRoot();
         if (!projectRoot)
             throw errorFactories.notInProject();
