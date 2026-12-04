@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Flisk Landscape contributors
 // SPDX-License-Identifier: MIT
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import path, { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createTempDir } from "../../../test-support/index.js";
 import {
@@ -27,17 +27,19 @@ function plannedService(
   };
 }
 
-/** A fake filesystem: the directories and files that exist, by absolute path. */
-function fakeStat(existing: { dirs?: string[]; files?: string[] }) {
-  // The code under test resolves paths with Node's platform path API
-  // (resolve/join), so fixture keys must be normalised the same way: a literal
-  // POSIX key never matches a Windows lookup such as `C:\tmp\g\api`, and every
-  // present context was reported missing on Windows (#184 review).
-  const dirs = new Set((existing.dirs ?? []).map((entry) => resolve(entry)));
-  const files = new Set((existing.files ?? []).map((entry) => resolve(entry)));
-  return (path: string) => {
-    if (dirs.has(path)) return { isDirectory: () => true, isFile: () => false };
-    if (files.has(path)) return { isDirectory: () => false, isFile: () => true };
+/**
+ * A fake filesystem: the directories and files that exist, by absolute path.
+ * Keys are normalised with the same path API the code under test uses for its
+ * lookups, so a POSIX-literal fixture key still matches a Windows lookup such as
+ * `C:\tmp\g\api` (#184 review). `pathApi` is injectable so a test can prove
+ * both separator styles from any CI platform.
+ */
+function fakeStat(existing: { dirs?: string[]; files?: string[] }, pathApi: typeof path = path) {
+  const dirs = new Set((existing.dirs ?? []).map((entry) => pathApi.resolve(entry)));
+  const files = new Set((existing.files ?? []).map((entry) => pathApi.resolve(entry)));
+  return (entry: string) => {
+    if (dirs.has(entry)) return { isDirectory: () => true, isFile: () => false };
+    if (files.has(entry)) return { isDirectory: () => false, isFile: () => true };
     return undefined;
   };
 }
@@ -109,6 +111,41 @@ describe("findMissingBuildContexts (#184)", () => {
       dir,
     );
     expect(missing).toEqual([]);
+  });
+
+  it("matches POSIX- and Windows-style fixture keys through the same path API as the lookup", () => {
+    // The fixture keys stay POSIX literals for readability; the fake filesystem
+    // and the production lookup each push them through one path API, so the
+    // test must pass under both separator styles. `path.win32` runs the Windows
+    // rules from POSIX CI too, pinning the behaviour Windows CI relies on: a
+    // present directory must never be reported as a missing context.
+    for (const pathApi of [path.posix, path.win32]) {
+      const stat = fakeStat(
+        { dirs: ["/tmp/g", "/tmp/g/api"], files: ["/tmp/g/api/Dockerfile"] },
+        pathApi,
+      );
+      // The production lookups are `resolve(dir, context)` and
+      // `join(contextPath, dockerfile)`; resolve them the same way here.
+      const contextPath = pathApi.resolve("/tmp/g", "api");
+      expect(stat(contextPath)?.isDirectory()).toBe(true);
+      expect(stat(pathApi.join(contextPath, "Dockerfile"))?.isFile()).toBe(true);
+      // A context that is genuinely absent still reads as missing on both.
+      expect(stat(pathApi.resolve("/tmp/g", "nodir"))).toBeUndefined();
+    }
+  });
+
+  it("passes lookups built with the platform path API, not fixture literals", () => {
+    const contextPath = resolve("/tmp/g", "api");
+    const lookups: string[] = [];
+    findMissingBuildContexts(
+      [plannedService("web", { context: "api", dockerfile: "Dockerfile" })],
+      "/tmp/g",
+      (entry) => {
+        lookups.push(entry);
+        return entry === contextPath ? { isDirectory: () => true, isFile: () => false } : undefined;
+      },
+    );
+    expect(lookups).toEqual([contextPath, join(contextPath, "Dockerfile")]);
   });
 
   it("ignores services with no build claim", () => {
