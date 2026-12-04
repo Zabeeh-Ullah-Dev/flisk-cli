@@ -38,9 +38,9 @@ function missingExtra(label, listed, actual) {
 	const problems = [];
 	const listedSet = new Set(listed);
 	const actualSet = new Set(actual);
-	for (const name of actual.filter((n) => !listedSet.has(n)).sort())
+	for (const name of actual.filter((n) => !listedSet.has(n)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)))
 		problems.push(`${label}: "${name}" is on disk but not listed in the README`);
-	for (const name of listed.filter((n) => !actualSet.has(n)).sort())
+	for (const name of listed.filter((n) => !actualSet.has(n)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)))
 		problems.push(`${label}: "${name}" is listed in the README but not present on disk`);
 	if (new Set(listed).size !== listed.length)
 		problems.push(`${label}: the README lists a file twice`);
