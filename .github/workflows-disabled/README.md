@@ -25,7 +25,7 @@ The files currently live in `.github/workflows/` are:
 
 ## Disabled workflows
 
-74 files are currently parked here. No per-file reason for being disabled is
+74 files are currently parked [in this directory](.). No per-file reason for being disabled is
 recorded in the repo, so the table lists each file with the workflow name it
 declares, so a reader can tell what it is. Do not invent a reason when adding
 a row; if a reason is known, write it in the file itself or in the PR that
