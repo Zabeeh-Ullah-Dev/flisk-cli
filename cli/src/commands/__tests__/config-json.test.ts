@@ -222,6 +222,40 @@ describe("flisk config verify --json", () => {
     );
   }, 120_000);
 
+  it.each([true, false])(
+    "reports a dependsOn naming no service, whether the database capability is on or off (#339)",
+    (databaseCap) => {
+      const backend = { appType: "backend", type: "backend", dependsOn: [] };
+      const projectRoot = createTempProject({
+        projectJson: {
+          ...verifyProject("verify-unknown-depends-on"),
+          ...(databaseCap ? {} : { capabilities: { database: false } }),
+        },
+        stacks: {
+          shop: {
+            db: { ...backend, port: 5432 },
+            web: { ...backend, port: 4000, dependsOn: [{ name: "ghost" }] },
+          },
+        },
+      });
+
+      const result = runVerify(projectRoot);
+
+      expect(result.status).toBe(1);
+      const report = parseEnvelope(result.stdout);
+      expect(report.data.valid).toBe(false);
+      const ghostErrors = report.data.errors.filter((error: string) =>
+        /no service named ghost/.test(error),
+      );
+      expect(ghostErrors).toHaveLength(1);
+      expect(ghostErrors[0]).toContain('dependsOn "ghost": no service named ghost');
+      expect(ghostErrors[0]).toContain("Change each name to one of:");
+      expect(ghostErrors[0]).toContain("db");
+      expect(ghostErrors[0]).toContain("web");
+    },
+    120_000,
+  );
+
   it("reports a Dockerfile port mismatch in --json, naming the resource and both ports", () => {
     const backend = { appType: "backend", type: "backend", healthCheckPath: "/health", port: 4011 };
     const projectRoot = createTempProject({
