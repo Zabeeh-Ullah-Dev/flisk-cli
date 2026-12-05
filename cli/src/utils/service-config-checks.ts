@@ -7,6 +7,7 @@
 export {
   checkCircularDependencies,
   checkDependsOnShape,
+  checkUnknownDependsOn,
 } from "./service-config-checks/dependencies.js";
 
 // Custom dockerfile existence
