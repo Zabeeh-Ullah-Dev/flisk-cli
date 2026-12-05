@@ -436,11 +436,9 @@ describe("config verify", () => {
     const result = await runCommandInProcess(configCommand, ["verify"], root);
 
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain('dependsOn "ghost" on');
-    expect(result.stderr).toContain(
-      "shared platform Postgres names are postgres and database-management",
-    );
-    expect(result.stdout).not.toContain('dependsOn "ghost" on');
+    expect(result.stderr).toContain('dependsOn "ghost": no service named ghost');
+    expect(result.stderr).toContain("Change each name to one of:");
+    expect(result.stdout).not.toContain('dependsOn "ghost"');
   });
 
   it("reports an existing resource whose appName is reserved for infrastructure", async () => {
