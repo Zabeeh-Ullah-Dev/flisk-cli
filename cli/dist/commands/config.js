@@ -21,7 +21,7 @@ import { createMachineEnvelope, writeMachineError } from "../utils/machine-outpu
 import { isNativeProject } from "../utils/native-service.js";
 import { findProjectRoot } from "../utils/paths.js";
 import { addProjectOption } from "../utils/project-resolution.js";
-import { checkCircularDependencies, checkDependsOnShape, checkDockerfilePorts, checkServicePorts, postgresVolumeWarnings, unsetEnvReferences, unsetEnvWarning, } from "../utils/service-config-checks.js";
+import { checkCircularDependencies, checkDependsOnShape, checkDockerfilePorts, checkServicePorts, checkUnknownDependsOn, postgresVolumeWarnings, unsetEnvReferences, unsetEnvWarning, } from "../utils/service-config-checks.js";
 import { applyServiceLocalOverrides } from "../utils/service-local-overrides.js";
 import { SERVICE_MANIFEST_SCHEMA_VERSION } from "../utils/service-manifest.js";
 import { discoverResourcesWithProblems, warnAboutSkippedFiles } from "../utils/services.js";
@@ -190,21 +190,22 @@ export const configCommand = addProjectOption(new Command("config"), "config")
         const prismaConsistency = checkPrismaConsistency(projectRoot, resources);
         // Skipped Prisma (`didPass: null`) is not a failure — projects without Prisma stay valid (#214).
         const prismaOk = prismaConsistency.isSkipped === true || prismaConsistency.didPass === true;
-        // A duplicate appName, a wrong-typed dependsOn, a circular dependsOn and an invalid port are what `flisk up` refuses,
-        // so verify says the same.
+        // A duplicate appName, a wrong-typed dependsOn, a circular dependsOn, an unknown dependsOn name
+        // and an invalid port are what `flisk up` refuses, so verify says the same.
         const graphErrors = [
             checkDuplicateResourceNames(projectRoot, resources),
             checkDependsOnShape(projectRoot, resources),
             checkCircularDependencies(projectRoot, resources),
+            checkUnknownDependsOn(projectRoot, resources),
             checkServicePorts(projectRoot, resources),
             checkDockerfilePorts(projectRoot, resources),
         ]
             .filter((check) => check.didPass === false)
             .map((check) => check.fix ? `${check.message}\n    Fix: ${check.fix}` : check.message);
-        const sharedPostgresErrors = [
-            ...graphErrors,
-            ...sharedPostgres.unknownDependsOnNames.map(({ resource, name }) => `dependsOn "${name}" on ${resource} is not a known service or stack (shared platform Postgres names are postgres and database-management)`),
-        ];
+        // The unknown-name list in the shared-Postgres evaluation is the same names the check above
+        // reports, so it is not repeated here; the structured `sharedPlatformPostgres` field below
+        // still carries it for doctor and the dry-run summary.
+        const sharedPostgresErrors = [...graphErrors];
         if (options.json) {
             console.log(JSON.stringify(createMachineEnvelope({
                 valid: Boolean(result.valid && sharedPostgresErrors.length === 0 && prismaOk),
