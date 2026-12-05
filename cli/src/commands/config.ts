@@ -41,6 +41,7 @@ import {
   checkDependsOnShape,
   checkDockerfilePorts,
   checkServicePorts,
+  checkUnknownDependsOn,
   postgresVolumeWarnings,
   unsetEnvReferences,
   unsetEnvWarning,
@@ -276,12 +277,13 @@ export const configCommand = addProjectOption(new Command("config"), "config")
           // Skipped Prisma (`didPass: null`) is not a failure — projects without Prisma stay valid (#214).
           const prismaOk =
             prismaConsistency.isSkipped === true || prismaConsistency.didPass === true;
-          // A duplicate appName, a wrong-typed dependsOn, a circular dependsOn and an invalid port are what `flisk up` refuses,
-          // so verify says the same.
+          // A duplicate appName, a wrong-typed dependsOn, a circular dependsOn, an unknown dependsOn name
+          // and an invalid port are what `flisk up` refuses, so verify says the same.
           const graphErrors = [
             checkDuplicateResourceNames(projectRoot, resources),
             checkDependsOnShape(projectRoot, resources),
             checkCircularDependencies(projectRoot, resources),
+            checkUnknownDependsOn(projectRoot, resources),
             checkServicePorts(projectRoot, resources),
             checkDockerfilePorts(projectRoot, resources),
           ]
@@ -289,13 +291,10 @@ export const configCommand = addProjectOption(new Command("config"), "config")
             .map((check) =>
               check.fix ? `${check.message}\n    Fix: ${check.fix}` : check.message,
             );
-          const sharedPostgresErrors = [
-            ...graphErrors,
-            ...sharedPostgres.unknownDependsOnNames.map(
-              ({ resource, name }) =>
-                `dependsOn "${name}" on ${resource} is not a known service or stack (shared platform Postgres names are postgres and database-management)`,
-            ),
-          ];
+          // The unknown-name list in the shared-Postgres evaluation is the same names the check above
+          // reports, so it is not repeated here; the structured `sharedPlatformPostgres` field below
+          // still carries it for doctor and the dry-run summary.
+          const sharedPostgresErrors = [...graphErrors];
 
           if (options.json) {
             console.log(
