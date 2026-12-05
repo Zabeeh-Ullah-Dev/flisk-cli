@@ -136,8 +136,12 @@ export function databaseManagementEnabled(projectRoot, options) {
         return true;
     return false;
 }
-/** Known names for unknown-dependsOn detection: discovered services/stacks + project stacks/infra. */
-function knownDependsonNames(projectRoot, resources) {
+/**
+ * Known names for unknown-dependsOn detection: discovered services/stacks + project stacks/infra.
+ * Shared by the shared-Postgres evaluation and the capability-independent unknown-dependsOn check, so
+ * a dependsOn naming a project-declared stack or infra name is never reported as unknown.
+ */
+export function knownDependsonNames(projectRoot, resources) {
     const known = new Set();
     for (const name of POSTGRES_DEPENDENCY_NAMES)
         known.add(name);
