@@ -20,6 +20,7 @@
  */
 import { COMMAND_SPECS } from "../commands/command-specs.generated.js";
 import { FliskError } from "../utils/errors.js";
+import { JsonCommandError } from "../utils/json-command.js";
 import { isValidCursor } from "../utils/log-cursors.js";
 import { flag, names, optionalChoice, optionalName, optionalPath, optionalPort, optionalProjectName, } from "./tools/shared.js";
 export { flag, names, optionalChoice, optionalName, optionalPath, optionalPort, optionalProjectName, };
@@ -203,24 +204,18 @@ function readValue(binding, raw) {
             if (!Number.isInteger(value) ||
                 (row.min !== undefined && value < row.min) ||
                 (row.max !== undefined && value > row.max)) {
-                throw new FliskError(row.invalid ?? `${arg} must be an integer`, [
-                    ...(row.suggestions ?? []),
-                ]);
+                throw new JsonCommandError("USAGE", row.invalid ?? `${arg} must be an integer`, [...(row.suggestions ?? [])], 2);
             }
             break;
         case "duration":
             if (typeof value !== "string" || !SINCE.test(value)) {
-                throw new FliskError(row.invalid ?? `${arg} must be a duration such as 30s, 5m or 1h`, [
-                    ...(row.suggestions ?? []),
-                ]);
+                throw new JsonCommandError("USAGE", row.invalid ?? `${arg} must be a duration such as 30s, 5m or 1h`, [...(row.suggestions ?? [])], 2);
             }
             break;
         case "cursor": {
             const cursor = typeof value === "number" ? String(value) : value;
             if (typeof cursor !== "string" || !isValidCursor(cursor)) {
-                throw new FliskError(row.invalid ?? `${arg} must be a non-negative integer cursor`, [
-                    ...(row.suggestions ?? []),
-                ]);
+                throw new JsonCommandError("USAGE", row.invalid ?? `${arg} must be a non-negative integer cursor`, [...(row.suggestions ?? [])], 2);
             }
             value = cursor;
             break;
@@ -229,7 +224,7 @@ function readValue(binding, raw) {
             const choices = row.choices ?? binding.option?.spec.argChoices ?? binding.argument?.argChoices ?? [];
             if (row.invalid !== undefined) {
                 if (typeof value !== "string" || !choices.includes(value)) {
-                    throw new FliskError(row.invalid, [...(row.suggestions ?? [])]);
+                    throw new JsonCommandError("USAGE", row.invalid, [...(row.suggestions ?? [])], 2);
                 }
             }
             else {

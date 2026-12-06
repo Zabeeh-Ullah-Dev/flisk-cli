@@ -309,6 +309,20 @@ export function stubFetchReleaseNotFound() {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 404 }));
 }
 
+/** Stubs a standalone `flisk` binary on PATH whose `flisk version` reports `version`. */
+export function stubBinaryOnPath(root: string, version: string): string {
+  const binary = join(root, "flisk");
+  writeFileSync(binary, "ELF");
+  m.findAllOnPathMock.mockReturnValue([binary]);
+  m.findOnPathMock.mockReturnValue(null);
+  m.execFileSyncMock.mockImplementation((cmd: string, args: string[]) => {
+    if (cmd === "file") return "ELF 64-bit executable";
+    if (args?.[0] === "version") return `${version}\n`;
+    return "";
+  });
+  return binary;
+}
+
 export function stubFetchLatestThenAssetFailure() {
   vi.stubGlobal(
     "fetch",

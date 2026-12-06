@@ -8,7 +8,7 @@ import chalk from "chalk";
 import { tiltWatchPorts } from "../utils/demo-args.js";
 import { directoryStats } from "../utils/directory-stats.js";
 import { formatBytes } from "../utils/formatting.js";
-import { checkColimaGate, checkPlatformGate } from "./error-gate.js";
+import { checkColimaGate, checkPlatformGate, checkRootOptionGates } from "./error-gate.js";
 /**
  * `flisk <template>` and `flisk --template <name>`: the one-command flow. It clones a starter,
  * installs the CLI globally, boots the stack and opens the frontend.
@@ -17,6 +17,9 @@ import { checkColimaGate, checkPlatformGate } from "./error-gate.js";
  *          the one-command flow and boot should continue to `parseAsync`.
  */
 export async function runDemoBootstrap(input) {
+    const gateCode = checkRootOptionGates(input.rootOptions);
+    if (gateCode !== undefined)
+        return gateCode;
     const templateArg = input.rootOptions.template;
     if (input.rootOptions.reset) {
         return resetDemoFolders(input);

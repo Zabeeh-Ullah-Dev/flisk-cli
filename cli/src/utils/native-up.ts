@@ -851,13 +851,20 @@ export async function nativeUpStart(run: NativeUpRun): Promise<void> {
       // Quiet mode (--json, MCP) prints no service output, so each failure names the log that holds it (#3848).
       return { ...failure, log: `${logDir}/${failure.name}.log` };
     });
+    const states = nativeServiceStates(projectRoot, run.serviceNames);
+    const ready = run.serviceNames.filter(
+      (name) => states[name]?.status === "ready" && states[name]?.reason !== "finished",
+    );
     const message = [
-      "Local processes did not start:",
+      "Local process startup failed:",
       // Quiet (--json, MCP): nothing was printed above, so each failure carries its service's last lines.
       ...failures.flatMap((failure) => [
         `  ✗ ${failure.name}: ${failure.reason}`,
         ...(run.quiet ? (failure.logs ?? []).map((line) => `      ${line}`) : []),
       ]),
+      ...(ready.length > 0
+        ? [`Stopping ready services because startup failed: ${ready.join(", ")}`]
+        : []),
       `Output of every service: ${run.serviceNames
         .map((name) => `${logDir}/${name}.log`)
         .join(", ")}`,

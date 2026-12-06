@@ -4,7 +4,8 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
-import { runFlisk } from "../../test-support/index.js";
+import { createTempProject, runFlisk, validProjectJson } from "../../test-support/index.js";
+import { MASTER_CONFIG_FILES } from "../../utils/constants.js";
 
 const CLI_SPAWN_TIMEOUT_MS = 30_000;
 
@@ -25,6 +26,45 @@ describe("flisk project --check in an empty folder", () => {
       } finally {
         fs.rmSync(cwd, { recursive: true, force: true });
       }
+    },
+    CLI_SPAWN_TIMEOUT_MS,
+  );
+});
+
+describe("flisk project --check --quiet", () => {
+  const projectJson = validProjectJson({
+    name: "quiet-check",
+    discoveryPaths: ["services/*/*"],
+  });
+
+  it(
+    "exits silently when the project configuration is valid",
+    () => {
+      const cwd = createTempProject({
+        projectJson,
+        generated: [...MASTER_CONFIG_FILES],
+      });
+      const result = runFlisk(["project", "--check", "--quiet"], {
+        cwd,
+        timeout: CLI_SPAWN_TIMEOUT_MS,
+      });
+      expect(result.status).toBe(0);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toBe("");
+    },
+    CLI_SPAWN_TIMEOUT_MS,
+  );
+
+  it(
+    "still reports missing configuration",
+    () => {
+      const cwd = createTempProject({ projectJson });
+      const result = runFlisk(["project", "--check", "--quiet"], {
+        cwd,
+        timeout: CLI_SPAWN_TIMEOUT_MS,
+      });
+      expect(result.status).toBe(1);
+      expect(result.stdout + result.stderr).toContain("Project configuration incomplete");
     },
     CLI_SPAWN_TIMEOUT_MS,
   );

@@ -60,11 +60,11 @@ export function classifyRunningInstall(execPath, scriptPath, platformName = proc
     if (runningName === "flisk" || runningName === "flisk.exe") {
         return { method: managedMethodForPath(execPath) ?? "binary", path: execPath };
     }
-    if (runningName === "node" || runningName === "node.exe") {
-        const normalizedScriptPath = scriptPath.toLowerCase();
-        if (normalizedScriptPath.includes("node_modules") || normalizedScriptPath.includes(".npm")) {
-            return { method: "npm", path: scriptPath };
-        }
+    // The process that runs flisk.js is the install to upgrade, not whichever flisk is first on PATH (#275).
+    if (["node", "node.exe", "bun", "bun.exe"].includes(runningName)) {
+        const packageManager = packageManagerForPath(scriptPath.toLowerCase());
+        if (packageManager)
+            return { method: packageManager, path: scriptPath };
     }
     return null;
 }
@@ -85,7 +85,16 @@ function packageManagerForPath(path) {
 /** @internal Exported for unit tests only; not part of the package API. */
 export function detectInstallation() {
     const runningPath = process.execPath;
-    const runningInstall = classifyRunningInstall(runningPath, process.argv[1] ?? "");
+    // Resolve links so a checkout linked into ~/.bun/bin is not mistaken for a Bun package install.
+    let scriptPath = process.argv[1] ?? "";
+    try {
+        if (scriptPath)
+            scriptPath = realpathSync(scriptPath);
+    }
+    catch (err) {
+        logVerbose("Could not resolve the running script path", err);
+    }
+    const runningInstall = classifyRunningInstall(runningPath, scriptPath);
     if (runningInstall)
         return runningInstall;
     try {
@@ -662,7 +671,7 @@ export async function upgradeViaBun() {
     }
 }
 /** @internal Exported for unit tests only; not part of the package API. */
-export async function upgradeAllInstallations(dryRun) {
+export async function upgradeAllInstallations(dryRun, force = false) {
     const installations = detectAllInstallations();
     if (!installations.length) {
         console.error(chalk.red("Could not find any Flisk installations on PATH."));
@@ -707,6 +716,9 @@ export async function upgradeAllInstallations(dryRun) {
             catch { }
             if (current === latest) {
                 console.log(chalk.green(`\n${install.path} is already current (${current}).`));
+            }
+            else if (!force && latest && isChannelBehind(current, latest)) {
+                console.log(chalk.green(`\n${install.path} (${current}) is newer than the latest release (${latest}).`));
             }
             else {
                 console.log(chalk.cyan(`\nUpdating ${install.path} (${current || "unknown"} → ${latest})`));
@@ -835,6 +847,31 @@ export async function upgradeViaGit(path) {
         return false;
     }
 }
+/** True when `latest` is a plain x.y.z version strictly older than `current`, so applying it would downgrade (#275). */
+function isChannelBehind(current, latest) {
+    return isOlderVersion(latest, current);
+}
+function logAheadOfChannel(current, channel, latest) {
+    console.log(chalk.green(`\n✅ You are on ${current}; the ${channel} channel's latest is ${latest} (older). Nothing to do.`));
+    console.log(chalk.gray("   Tip: Use --force to install the channel's version anyway"));
+}
+/**
+ * Prints the upgrade/no-op message for a channel and returns true when the
+ * caller should stop because the running version is ahead of the channel (#275).
+ */
+function reportChannelVersionChoice(current, latest, channel, force) {
+    if (isChannelBehind(current, latest) && !force) {
+        logAheadOfChannel(current, channel, latest);
+        return true;
+    }
+    if (latest !== current && !isChannelBehind(current, latest)) {
+        console.log(chalk.yellow(`\n⬆️  Upgrade available: ${current} → ${latest}`));
+    }
+    else if (force) {
+        console.log(chalk.yellow(`\n🔄 Force upgrade requested (currently ${current})`));
+    }
+    return false;
+}
 async function resolveUpgradeDryRunVersion(installInfo, currentVersion) {
     if (installInfo.method === "binary" && installInfo.path) {
         const hasBinaryAsset = Boolean(binaryAssetName());
@@ -860,7 +897,8 @@ async function resolveUpgradeDryRunVersion(installInfo, currentVersion) {
         const latestVersion = normalizeReleaseVersion(release.tag);
         return {
             latestVersion,
-            upgradeAvailable: latestVersion !== currentVersion,
+            upgradeAvailable: latestVersion !== currentVersion && !isChannelBehind(currentVersion, latestVersion),
+            aheadOfChannel: isChannelBehind(currentVersion, latestVersion),
             channel: "binary",
             latestBinaryVersion: latestVersion,
             latestNpmVersion,
@@ -900,7 +938,12 @@ async function resolveUpgradeDryRunVersion(installInfo, currentVersion) {
             "For Bun: bun install -g @flisk-sh/flisk@latest",
         ]);
     }
-    return { latestVersion, upgradeAvailable: latestVersion !== currentVersion, channel: "npm" };
+    return {
+        latestVersion,
+        upgradeAvailable: latestVersion !== currentVersion && !isChannelBehind(currentVersion, latestVersion),
+        aheadOfChannel: isChannelBehind(currentVersion, latestVersion),
+        channel: "npm",
+    };
 }
 async function runUpgradeJson(options) {
     if (!options.dryRun) {
@@ -940,12 +983,14 @@ async function runUpgradeJson(options) {
     const channel = upgradeChannelFor(effective);
     let latestVersion = null;
     let upgradeAvailable = false;
+    let aheadOfChannel = false;
     let latestBinaryVersion = channel === "binary" ? null : undefined;
     let latestNpmVersion = channel === "binary" ? null : undefined;
     try {
         const resolved = await resolveUpgradeDryRunVersion(effective, currentVersion);
         latestVersion = resolved.latestVersion;
         upgradeAvailable = resolved.upgradeAvailable;
+        aheadOfChannel = resolved.aheadOfChannel === true;
         latestBinaryVersion = resolved.latestBinaryVersion;
         latestNpmVersion = resolved.latestNpmVersion;
     }
@@ -959,6 +1004,7 @@ async function runUpgradeJson(options) {
         currentVersion,
         latestVersion,
         upgradeAvailable,
+        ...(aheadOfChannel ? { aheadOfChannel } : {}),
         channel,
         ...(channel === "binary"
             ? {
@@ -1009,7 +1055,7 @@ export function createUpgradeCommand() {
                     process.exit(0);
                 }
             }
-            const success = await upgradeAllInstallations(options.dryRun);
+            const success = await upgradeAllInstallations(options.dryRun, options.force);
             if (!success)
                 process.exit(1);
             return;
@@ -1074,11 +1120,8 @@ export function createUpgradeCommand() {
                 }
                 process.exit(0);
             }
-            if (latestVersion !== currentVersion) {
-                console.log(chalk.yellow(`\n⬆️  Upgrade available: ${currentVersion} → ${latestVersion}`));
-            }
-            else if (options.force) {
-                console.log(chalk.yellow(`\n🔄 Force upgrade requested (currently ${currentVersion})`));
+            if (reportChannelVersionChoice(currentVersion, latestVersion, "binary", options.force)) {
+                process.exit(0);
             }
             if (npmAhead && latestNpmVersion) {
                 logBinaryChannelLag(latestVersion, latestNpmVersion);
@@ -1130,11 +1173,8 @@ export function createUpgradeCommand() {
                 console.log(chalk.gray(`   ${currentVersion} (current) = ${latestVersion} (latest)`));
                 process.exit(0);
             }
-            if (currentVersion !== latestVersion) {
-                console.log(chalk.yellow(`\n⬆️  Upgrade available: ${currentVersion} → ${latestVersion}`));
-            }
-            else if (options.force) {
-                console.log(chalk.yellow(`\n🔄 Force upgrade requested (currently ${currentVersion})`));
+            if (reportChannelVersionChoice(currentVersion, latestVersion, "npm", options.force)) {
+                process.exit(0);
             }
         }
         // The plan is a method and action list, not the standard pair, so it supplies its own printer.

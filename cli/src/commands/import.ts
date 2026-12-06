@@ -165,6 +165,10 @@ export const importCommand = addYesOption(new Command("import"))
   .allowUnknownOption()
   .addCommand(composeCommand)
   .addCommand(tiltfileCommand)
+  .addHelpText(
+    "after",
+    "\nExamples:\n  flisk import --dry-run\n  flisk import ./my-app --yes\n  flisk import tiltfile --dry-run",
+  )
   .action(async (args: string[], options: ImportOptions, cmd: Command) => {
     if (printVersionRequested(cmd)) return;
     const resolved = resolveImportOptions(options, cmd);

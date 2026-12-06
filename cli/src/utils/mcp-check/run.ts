@@ -14,6 +14,33 @@ import { McpProbe } from "./transport.js";
 import type { McpCheckOptions, McpCheckReport, McpCheckResult, McpTransport } from "./types.js";
 
 const MAX_DETAIL = 400;
+const SECRET_QUERY_NAME =
+  /token|secret|pass(?:word|wd)?|api[_-]?key|^key$|auth|credential|signature|^sig$|session/i;
+
+function reportRedaction(url: string): { displayUrl: string; redact: (text: string) => string } {
+  const display = new URL(url);
+  const secrets = new Set<string>([display.password]);
+  display.username = "";
+  display.password = "";
+  display.hash = "";
+  for (const [key, value] of [...display.searchParams]) {
+    if (!SECRET_QUERY_NAME.test(key)) continue;
+    secrets.add(value);
+    display.searchParams.set(key, "***");
+  }
+  const displayUrl = display.toString();
+  return {
+    displayUrl,
+    redact(text) {
+      let safe = text.replaceAll(url, displayUrl);
+      for (const secret of secrets) {
+        if (secret)
+          safe = safe.replaceAll(secret, "***").replaceAll(encodeURIComponent(secret), "***");
+      }
+      return safe;
+    },
+  };
+}
 
 function clip(text: string): string {
   const flat = text.replace(/\s+/g, " ").trim();
@@ -44,8 +71,9 @@ export async function runChecks(
   options: McpCheckOptions = {},
 ): Promise<McpCheckReport> {
   const checks: McpCheckResult[] = [];
+  const { displayUrl, redact } = reportRedaction(url);
   const add = (check: string, didPass: boolean, detail: string): void => {
-    checks.push({ check, didPass, detail: clip(detail) });
+    checks.push({ check: redact(check), didPass, detail: clip(redact(detail)) });
   };
   const skip = (check: string, detail: string): void => {
     checks.push({ check, didPass: true, isSkipped: true, detail });
@@ -72,7 +100,7 @@ export async function runChecks(
   );
   if (init.status === 0) {
     // Nothing answers at this address, so every other request would only repeat the same network error.
-    return finish(url, iconUrl, null, checks);
+    return finish(displayUrl, iconUrl, null, checks);
   }
   await probe.notify("notifications/initialized");
 
@@ -88,7 +116,11 @@ export async function runChecks(
   );
   for (const [index, tool] of tools.entries()) {
     const readOnly = asObject(tool.annotations).readOnlyHint;
-    add(`readOnlyHint ${toolNames[index]}`, readOnly === true, `readOnlyHint=${String(readOnly)}`);
+    const detail =
+      readOnly === undefined
+        ? "Flisk read-only policy: annotations.readOnlyHint is missing. MCP makes it optional. Set it to true only for tools that do not modify anything. Tools that write cannot pass this check."
+        : `readOnlyHint=${String(readOnly)}`;
+    add(`readOnlyHint ${toolNames[index]}`, readOnly === true, detail);
   }
 
   // 3. one tools/call per tool, only when asked.
@@ -185,7 +217,12 @@ export async function runChecks(
     );
   }
 
-  return finish(url, iconUrl, typeof serverName === "string" ? serverName : null, checks);
+  return finish(
+    displayUrl,
+    iconUrl,
+    typeof serverName === "string" ? redact(serverName) : null,
+    checks,
+  );
 }
 
 function finish(

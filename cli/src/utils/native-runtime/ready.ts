@@ -64,10 +64,14 @@ export function isPortListening(port: number, timeoutMs = 1_000): Promise<boolea
   });
 }
 
-async function healthCheckStatus(url: string): Promise<number | null> {
+async function healthCheckStatus(
+  url: string,
+  onFailedStatus?: (status: number) => void,
+): Promise<number | null> {
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(2_000), redirect: "manual" });
     await response.body?.cancel();
+    if (response.status >= 400) onFailedStatus?.(response.status);
     return response.status < 400 ? response.status : null;
   } catch {
     return null;
@@ -83,6 +87,7 @@ async function healthCheckStatus(url: string): Promise<number | null> {
 export async function probeServiceReady(
   plan: Pick<NativeServicePlan, "healthUrl" | "port" | "healthCheckDisabled"> &
     Partial<Pick<NativeServicePlan, "readiness" | "cwd" | "env">>,
+  onFailedStatus?: (status: number) => void,
 ): Promise<number | null> {
   const readiness = plan.healthCheckDisabled ? undefined : plan.readiness;
   if (readiness?.kind === "port") {
@@ -91,7 +96,7 @@ export async function probeServiceReady(
   if (readiness?.kind === "command") {
     return (await readinessCommandPasses(readiness.command, plan)) ? 0 : null;
   }
-  if (plan.healthUrl) return healthCheckStatus(plan.healthUrl);
+  if (plan.healthUrl) return healthCheckStatus(plan.healthUrl, onFailedStatus);
   return plan.port !== undefined && (await isPortListening(plan.port)) ? 0 : null;
 }
 
@@ -104,6 +109,7 @@ export async function waitForServiceReady(
     timeoutMs?: number;
     intervalMs?: number;
     onStatus?: (status: number) => void;
+    onFailedStatus?: (status: number) => void;
     /** True once the service has finished on its own terms (a one-shot that exited 0): ready without a probe. */
     isFinished?: () => boolean;
   },
@@ -118,7 +124,7 @@ export async function waitForServiceReady(
   while (Date.now() < deadline) {
     if (options.isFinished?.()) return true;
     if (!options.isAlive()) return false;
-    const status = await probeServiceReady(plan);
+    const status = await probeServiceReady(plan, options.onFailedStatus);
     if (status !== null) {
       if (status > 0) options.onStatus?.(status);
       return true;
@@ -132,12 +138,16 @@ export async function waitForServiceReady(
 }
 
 /** What a service that never became ready was waiting for. */
-export function notReadyReason(plan: NativeServicePlan): string {
+export function notReadyReason(plan: NativeServicePlan, lastFailedStatus?: number): string {
   if (plan.readiness?.kind === "port") return `nothing listening on port ${plan.readiness.port}`;
   if (plan.readiness?.kind === "command") {
     return `healthCheck.command never exited 0: ${plan.readiness.command.join(" ")}`;
   }
-  if (plan.healthUrl) return `no answer from ${plan.healthUrl}`;
+  if (plan.healthUrl) {
+    return lastFailedStatus === undefined
+      ? `no answer from ${plan.healthUrl}`
+      : `${plan.healthUrl} returned HTTP ${lastFailedStatus}`;
+  }
   if (plan.port !== undefined) return `nothing listening on port ${plan.port}`;
   return "the process exited before it was ready";
 }
@@ -172,10 +182,11 @@ export function startFailureReason(
   gaveUp: boolean,
   lastExitCode: number | null,
   readyTimeoutMs?: number,
+  lastFailedStatus?: number,
 ): string {
   if (plan.job) return "the job did not exit 0; see its output above";
   if (gaveUp) return missingProgramReason(plan, lastExitCode);
-  return `not ready after ${Math.round((readyTimeoutMs ?? DEFAULT_READY_TIMEOUT_MS) / 1000)}s (${notReadyReason(plan)})`;
+  return `not ready after ${Math.round((readyTimeoutMs ?? DEFAULT_READY_TIMEOUT_MS) / 1000)}s (${notReadyReason(plan, lastFailedStatus)})`;
 }
 
 /** Runs a `healthCheck.command` once from the service folder with its env; true when it exits 0. */

@@ -119,7 +119,7 @@ describe("resolveMcpCheckTarget", () => {
   it("refuses a target with :// that is not a URL", async () => {
     const error = await resolveMcpCheckTarget("://nope").catch((e) => e);
     expect(error).toBeInstanceOf(FliskError);
-    expect(error.message).toBe('"://nope" is not a valid URL');
+    expect(error.message).toBe("The MCP endpoint is not a valid URL");
     expect(error.exitCode).toBe(2);
   });
 
@@ -181,7 +181,7 @@ describe("resolveMcpCheckTarget", () => {
 
   it("fails for a resource with no HTTP route", async () => {
     discovery.createDiscoveryContext.mockReturnValue({
-      resources: [makeResource("jobs", "worker")],
+      resources: [makeResource("jobs", "mcp")],
     });
     statusPorts.buildServicePorts.mockReturnValue({ url: null });
     const error = await resolveMcpCheckTarget("jobs").catch((e) => e);

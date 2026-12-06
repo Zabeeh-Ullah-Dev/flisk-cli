@@ -5,6 +5,7 @@
 import * as fs from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import pkg from "../../../package.json" with { type: "json" };
+import { buildProgram } from "../../boot/program.js";
 import { createTempDir, runFlisk } from "../../test-support/index.js";
 import { listedCommandNames, showDemoHelp, showHelp } from "../help.js";
 import { openCommand } from "../open.js";
@@ -14,6 +15,29 @@ import { getRegisteredCommands } from "../registry.js";
 const NOT_LISTED = new Set<string>();
 
 describe("flisk --help", () => {
+  it("prints one root help screen for root options without a command", () => {
+    const dir = createTempDir();
+    try {
+      const help = runFlisk(["--help"], { cwd: dir });
+      expect(help.status).toBe(0);
+      expect(help.stderr).toBe("");
+
+      for (const args of [["--verbose"], ["--project=example"], ["--project", "example"]]) {
+        const result = runFlisk(args, { cwd: dir });
+        expect(result.status, args.join(" ")).toBe(0);
+        expect(result.stderr, args.join(" ")).toBe("");
+        expect(result.stdout, args.join(" ")).toBe(help.stdout);
+      }
+
+      const globalOptions = help.stdout.split("Global Options:")[1]?.split("\n\n")[0];
+      for (const option of buildProgram().options) {
+        expect(globalOptions).toContain(option.flags);
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("describes resource, status and open consistently with their behavior", () => {
     const logs: string[] = [];
     const logSpy = vi.spyOn(console, "log").mockImplementation((...args) => {

@@ -146,7 +146,13 @@ export function planNativeRun(selected, vars = process.env, projectRoot, project
                 errors.push(`service "${resource.name}" dependsOn "${dep}", which is not a service in this project. Add a "${dep}" service with a command, or with an "image" to run it as a container (a database, a cache), or remove it from dependsOn.`);
             }
         }
-        const port = typeof config.port === "number" ? config.port : undefined;
+        const isContainer = isNativeContainerService(resource);
+        const healthDisabled = isHealthCheckDisabled(config);
+        const rawHealthPath = healthDisabled ? undefined : healthCheckPathOf(config);
+        const rawProbe = readinessProbeOf(config);
+        // Older worker scaffolds declared a container port even when the local worker never listened.
+        const portlessWorker = config.appType === "worker" && !isContainer && !rawHealthPath && !rawProbe;
+        const port = !portlessWorker && typeof config.port === "number" ? config.port : undefined;
         if (port !== undefined) {
             const owner = portOwners.get(port);
             if (owner)
@@ -159,10 +165,7 @@ export function planNativeRun(selected, vars = process.env, projectRoot, project
             rawEnv[key] = String(value);
         }
         // Without a health path a service is ready once its port listens, which is what gates its dependents.
-        const healthDisabled = isHealthCheckDisabled(config);
         const healthOptional = isHealthCheckOptional(config);
-        const rawHealthPath = healthDisabled ? undefined : healthCheckPathOf(config);
-        const rawProbe = readinessProbeOf(config);
         // Only a manifest that actually configures re-probe timing needs a plan field; otherwise the supervisor uses the defaults.
         // `healthCheck: false` parses as disabled, so such a service is never re-probed.
         const healthCheck = parseHealthCheckConfig(config);
@@ -211,7 +214,7 @@ export function planNativeRun(selected, vars = process.env, projectRoot, project
             env.FLISK_CHECKOUT_ID = checkoutEnv.FLISK_CHECKOUT_ID;
         if (!("FLISK_CHECKOUT_NAME" in env))
             env.FLISK_CHECKOUT_NAME = checkoutEnv.FLISK_CHECKOUT_NAME;
-        const containerName = isNativeContainerService(resource)
+        const containerName = isContainer
             ? nativeContainerName(containerProject, resource.name)
             : undefined;
         const job = isOneShotJob(config) && port === undefined;

@@ -17,7 +17,7 @@ import { createServiceJson, resolveByoPort, resourceCommand } from "../../comman
 import { resourcesCommand } from "../../commands/resources.js";
 import { statusCommand } from "../../commands/status.js";
 import { upCommand } from "../../commands/up.js";
-import { captureExit } from "../../test-support/index.js";
+import { captureExit, runFlisk } from "../../test-support/index.js";
 import { RESOURCE_FILTER_TYPE_VALUES } from "../../types/index.js";
 
 const jsonOutput = vi.hoisted(() => ({ createJsonEmitter: vi.fn() }));
@@ -100,6 +100,20 @@ describe("bring-your-own resource type", () => {
     );
     clearDiscoveryCache();
   }
+
+  it.each(["has space", "UPPER/Img:Tag", "redis:", "-rf", "http://x/y", "@sha", "redis\n"])(
+    "refuses %j before writing files",
+    (image) => {
+      const before = snapshotTree(tempDir);
+      const result = runFlisk(
+        ["resource", "widget", "--type", "byo", "--stack", "shop", "--yes", `--image=${image}`],
+        { cwd: tempDir },
+      );
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("--image must be an image reference");
+      expect(snapshotTree(tempDir)).toEqual(before);
+    },
+  );
 
   it("creates a discoverable service.json without scaffolding source", async () => {
     const resourcePath = await createByo();

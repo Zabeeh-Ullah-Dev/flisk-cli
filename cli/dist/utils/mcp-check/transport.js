@@ -47,8 +47,9 @@ export class McpProbe {
                 };
             }
             catch (error) {
-                const cause = error.cause;
-                lastError = `${error instanceof Error ? error.message : String(error)}${cause?.code ? ` (${cause.code})` : cause?.message ? ` (${cause.message})` : ""}`;
+                const { cause, code } = (error ?? {});
+                const errorCode = cause?.code ?? code;
+                lastError = `${error instanceof Error ? error.message : String(error)}${errorCode ? ` (${errorCode})` : cause?.message ? ` (${cause.message})` : ""}`;
                 if (isFinalNetworkError(target, error))
                     break;
             }

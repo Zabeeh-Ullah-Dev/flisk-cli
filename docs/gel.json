@@ -58,7 +58,8 @@
     "seo-meta": "report",
     "site-files": "report",
     "legal-pages": "report",
-    "crawl-trap": "report"
+    "crawl-trap": "report",
+    "agent-surface": "report"
   },
   "report_reasons": {
     "frozen-install": "4 CI installs (npm install on windows and in flisk-import, bun add for Stryker) and 7 template/example package.json files have no lockfile; each needs a CI change that only a green run can prove"
@@ -114,7 +115,6 @@
       "runtime/engine/scripts/debug-container.sh": 3,
       "scripts/audit-codebase.sh": 10,
       "scripts/e2e/collect-evidence.sh": 7,
-      "scripts/e2e/queue-suite-paths.sh": 5,
       "scripts/e2e/retry-infra.sh": 5,
       "scripts/e2e/select-journeys.sh": 7,
       "scripts/e2e/verify-byo-template.sh": 5,
@@ -143,14 +143,13 @@
       "tests/e2e/platforms/container-image/run.sh": 12,
       "tests/e2e/resource-types/bring-your-own/verify-byo-hpc.sh": 6,
       "tests/e2e/resource-types/bring-your-own/verify-byo-infra.sh": 10,
-      "tests/e2e/resource-types/bring-your-own/verify-byo-job.sh": 4,
+      "tests/e2e/resource-types/bring-your-own/verify-byo-job.sh": 1,
       "tests/e2e/resource-types/bring-your-own/verify-byo-mixed.sh": 6,
       "tests/e2e/resource-types/bring-your-own/verify-byo-pair.sh": 5,
       "tests/e2e/resource-types/bring-your-own/verify-byo-ports.sh": 10,
       "tests/e2e/resource-types/bring-your-own/verify-byo-providers.sh": 10,
       "tests/e2e/resource-types/combined/run.sh": 5,
       "tests/e2e/resource-types/common.sh": 10,
-      "tests/e2e/resource-types/frontend/run.sh": 4,
       "tests/e2e/resource-types/migrator/run.sh": 15,
       "tests/e2e/resource-types/worker/run.sh": 8,
       "tests/e2e/scale/enigma36/run.sh": 15,

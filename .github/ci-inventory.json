@@ -563,7 +563,7 @@
 			"job": "publish",
 			"tier": "release",
 			"required": false,
-			"reason": "Backfills and verifies an existing public npm version in GitHub Packages (manual)",
+			"reason": "Parked in workflows-disabled; restore for a one-off GitHub Packages backfill",
 			"owner": "maintainers"
 		},
 		{

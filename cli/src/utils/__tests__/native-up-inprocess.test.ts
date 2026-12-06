@@ -1040,7 +1040,7 @@ describe("runNativeUp start", () => {
 
   it("prints (finished) instead of a URL for a one-shot that already finished (#5120)", async () => {
     const root = createTempDir();
-    const once = makeResource("once", "worker", {
+    const once = makeResource("once", "backend", {
       command: 'sh -c "echo done-once"',
       port: 4100,
       restart: "no",

@@ -24,7 +24,7 @@ function parseTargetUrl(target) {
         parsed = new URL(target);
     }
     catch {
-        throw new FliskError(`"${target}" is not a valid URL`, ["Pass the full endpoint, such as https://mcp.example.com/mcp, or a resource name"], 2);
+        throw new FliskError("The MCP endpoint is not a valid URL", ["Pass the full endpoint, such as https://mcp.example.com/mcp, or a resource name"], 2);
     }
     // Plain http is fine on this machine, where `flisk up` serves resources; anywhere else it must be https.
     if (parsed.protocol === "https:" ||
@@ -51,6 +51,10 @@ async function resolveResourceUrl(name) {
                 : ["This project has no resources yet"]),
             "Run `flisk resources` to list all resources",
         ]);
+    }
+    const type = resource.config?.appType ?? resource.type;
+    if (type !== "mcp" && type !== "agent") {
+        throw new FliskError(`Resource "${name}" is of type "${type ?? "unknown"}", not an MCP server`, ["Pass an MCP or agent resource name, or use the server's full URL"], 2);
     }
     let ingressHttp;
     try {
@@ -117,6 +121,12 @@ export function createMcpCheckCommand() {
                 icon: options.icon !== false,
                 userAgent: `flisk-mcp-check/${getPackageVersion()} (+https://flisk.sh)`,
             });
+            const initialize = report.checks[0];
+            if (target.resource &&
+                initialize &&
+                /^no answer: .*\b(?:ECONNREFUSED|ConnectionRefused)\b/.test(initialize.detail)) {
+                initialize.detail = `Could not reach ${report.url} (connection refused). Is the stack running? Start it with: flisk up`;
+            }
             return { report, target };
         };
         if (options.json) {

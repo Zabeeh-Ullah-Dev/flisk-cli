@@ -39,6 +39,8 @@ export declare class ProjectConfigNotFoundError extends NotInProjectError {
  * @returns The validated and normalized {@link ProjectConfig}.
  */
 export declare function readProjectConfig(projectRoot: string): ProjectConfig;
+/** Normalize a parsed project configuration and identify its source in diagnostics. */
+export declare function validateProjectConfig(value: unknown, displayPath: string, retry?: string): ProjectConfig;
 /**
  * True when .flisk/project.json makes the project's own Tiltfile its orchestration source (`flisk import tiltfile`), so
  * `flisk up` runs Tilt with the wrapper. False when there is no readable project.json.

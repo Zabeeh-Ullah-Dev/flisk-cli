@@ -16,6 +16,16 @@ import { showHelp } from "./commands/help.js";
 // Commander creates implicit help separately for each command.
 export function standardizeCommandHelp(command) {
     command.configureHelp({
+        commandUsage(cmd) {
+            const usage = Help.prototype.commandUsage.call(this, cmd);
+            const aliases = cmd.aliases();
+            // Commander includes only the first alias in the usage line.
+            if (aliases.length < 2)
+                return usage;
+            const original = `${cmd.name()}|${aliases[0]} ${cmd.usage()}`;
+            const names = [cmd.name(), ...aliases].join("|");
+            return `${usage.slice(0, -original.length)}${names} ${cmd.usage()}`;
+        },
         ...command.configureHelp(),
         optionDescription(option) {
             if (option.flags === "-h, --help")
@@ -48,10 +58,11 @@ export function createRootProgram() {
         writeOut: (str) => process.stdout.write(str),
         writeErr: (str) => process.stderr.write(str),
     });
-    program.helpCommand("help [command]", "Show help for a command").on("--help", () => {
+    program.helpCommand("help [command]", "Show help for a command");
+    // Render root help directly. The --help event runs after Commander writes its own help.
+    program.outputHelp = () => {
         showHelp();
         process.exit(0);
-    });
-    program.addHelpText("before", "");
+    };
     return program;
 }

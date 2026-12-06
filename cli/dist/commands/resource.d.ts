@@ -141,6 +141,8 @@ export declare function createPackageJson(name: string, type: string, frameworkI
         typecheck: string;
         lint: string;
         "lint:fix": string;
+        "db:generate"?: string | undefined;
+        "db:migrate"?: string | undefined;
     };
     dependencies: {
         prisma?: string | undefined;

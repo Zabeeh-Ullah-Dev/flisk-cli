@@ -5,6 +5,7 @@ import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { cwd } from "node:process";
 import chalk from "chalk";
 import { Command } from "commander";
+import { validateProjectConfig } from "../generator/project-config.js";
 import { generateMasterConfigs, readProjectConfig } from "../generator/template-engine.js";
 import type { JsonCommandResult, ProjectConfig } from "../types/index.js";
 import {
@@ -19,7 +20,7 @@ import { DEFAULT_STACK_NAME, MASTER_CONFIG_FILES, PROJECT_JSON } from "../utils/
 import { projectConfigEnablesVerdaccio } from "../utils/doctor/process.js";
 import { shellQuote } from "../utils/doctor-runtime.js";
 import { completeEnvFile, ensureEnvFile, validateEnvFile } from "../utils/env-validator.js";
-import { errorFactories, FliskError, runCommand } from "../utils/errors.js";
+import { ConfigInvalidError, errorFactories, FliskError, runCommand } from "../utils/errors.js";
 import { ensureDirectory, ensureGitignore, findGitWorkTreeRoot } from "../utils/file-helpers.js";
 import {
   showCancelled,
@@ -31,7 +32,7 @@ import {
 import { runJsonCommand } from "../utils/json-command.js";
 import { findProjectRoot } from "../utils/paths.js";
 import { PROJECT_FEATURES } from "../utils/project-features.js";
-import { preflightProjectFolder } from "../utils/project-preflight.js";
+import { jsonSyntaxLine, preflightProjectFolder } from "../utils/project-preflight.js";
 import { PROJECT_TEMPLATES } from "../utils/project-templates.js";
 import { promptConfirm, promptMultiSelect, promptText } from "../utils/prompt.js";
 import { cleanStaleVolumesForScaffold } from "../utils/scaffold-volume-cleanup.js";
@@ -73,6 +74,49 @@ export {
   printTemplateCatalog,
   writeDefaultProjectConfig,
 };
+
+/** Read and validate an explicit input before creating the project's files. */
+function readProjectConfigInput(filePath: string): ProjectConfig {
+  let source: string;
+  try {
+    source = readFileSync(filePath, "utf8");
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    const message =
+      (error as NodeJS.ErrnoException | undefined)?.code === "ENOENT"
+        ? `Config file not found: ${filePath}`
+        : `Could not read config file ${filePath}: ${reason}`;
+    throw new ConfigInvalidError(message, [
+      "Pass a readable project.json to --config-file, or drop --config-file to use the defaults",
+    ]);
+  }
+
+  let input: Partial<ProjectConfig> | null;
+  try {
+    input = JSON.parse(source);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    const location = /\bline \d+/i.test(reason) ? "" : ` (line ${jsonSyntaxLine(error, source)})`;
+    throw new ConfigInvalidError(`Could not parse config file ${filePath}: ${reason}${location}`, [
+      "Fix the JSON syntax in the input file before trying again",
+    ]);
+  }
+
+  if (typeof input?.project?.name === "string") {
+    const name = input.project.name.trim();
+    const result = validateProjectName(name);
+    if (!result.valid) {
+      throw new ConfigInvalidError(
+        `${filePath}.project.name: ${result.error ?? "Invalid project name"}`,
+      );
+    }
+    input.project.name = name;
+  }
+
+  // Preserve extra user fields while adding normalized phases for older files.
+  const retry = `\`flisk project --config-file ${shellQuote(filePath)}\``;
+  return { ...input, ...validateProjectConfig(input, filePath, retry) };
+}
 
 /** Verdaccio is a paid, off-by-default service; only a project that asks for it gets its URL keys (#3711). */
 function envKeyOptions(projectRoot: string): { verdaccio: boolean } {
@@ -302,9 +346,11 @@ export const projectCommand = addYesOption(new Command("project"))
 
         if (allFilesExist && projectJsonExists) {
           const projectConfig = readProjectConfig(projectRoot);
-          showSuccess("Project configuration is valid");
-          showDetail(`Project: ${projectConfig.project.name}`, 3);
-          showDetail(`Phases: ${Object.keys(projectConfig.phases).join(", ")}`, 3);
+          if (!quiet) {
+            showSuccess("Project configuration is valid");
+            showDetail(`Project: ${projectConfig.project.name}`, 3);
+            showDetail(`Phases: ${Object.keys(projectConfig.phases).join(", ")}`, 3);
+          }
           process.exit(0);
         } else {
           console.log(chalk.yellow("⚠️  Project configuration incomplete:"));
@@ -328,13 +374,6 @@ export const projectCommand = addYesOption(new Command("project"))
       if (!quiet) {
         showCommandHeader("Project Configuration");
         showDetail(`Project root: ${projectRoot}\n`, 0);
-      }
-
-      let createdFliskDir = false;
-      if (!existsSync(fliskDir)) {
-        ensureDirectory(fliskDir);
-        createdFliskDir = true;
-        if (!quiet) showSuccess("Created: .flisk/ directory");
       }
 
       const projectJsonExists = existsSync(projectJsonPath);
@@ -424,6 +463,7 @@ export const projectCommand = addYesOption(new Command("project"))
         }
       }
 
+      let createdFliskDir = false;
       let projectConfig: ProjectConfig;
       let autoEnabledStacks: string[] = [];
       let forceBackup: string | null = null;
@@ -438,23 +478,7 @@ export const projectCommand = addYesOption(new Command("project"))
             ]);
           }
           const configFilePath = resolve(options.configFile);
-          if (!existsSync(configFilePath)) {
-            throw new FliskError(`Config file not found: ${configFilePath}`, [
-              "Pass the path of an existing project.json to --config-file",
-              "Or drop --config-file to use the defaults",
-            ]);
-          }
-          const configContent = readFileSync(configFilePath, "utf-8");
-          projectConfig = JSON.parse(configContent);
-          if (typeof projectConfig?.project?.name === "string") {
-            const nameResult = validateProjectName(projectConfig.project.name.trim());
-            if (!nameResult.valid) {
-              throw new FliskError(nameResult.error ?? "Invalid project name", [
-                "Set project.name in the config file to a Docker- and npm-compatible name (lowercase letters, numbers, and hyphens only)",
-              ]);
-            }
-            projectConfig.project.name = projectConfig.project.name.trim();
-          }
+          projectConfig = readProjectConfigInput(configFilePath);
           if (!quiet) showSuccess(`Loaded config from: ${configFilePath}`);
         } else if (yes) {
           projectConfig = JSON.parse(JSON.stringify(DEFAULT_PROJECT_JSON));
@@ -563,10 +587,15 @@ export const projectCommand = addYesOption(new Command("project"))
               : DEFAULT_PROJECT_JSON.discovery.paths;
         }
 
-        // A --config-file without `phases` makes this throw, so it stays inside the cleanup too.
         autoEnabledStacks = syncDiscoveredStacksToPreAlpha(projectConfig, discoveredStacks);
         if (autoEnabledStacks.length > 0 && !quiet) {
           showDetail(`Auto-enabled discovered service stacks: ${autoEnabledStacks.join(", ")}`, 0);
+        }
+
+        if (!existsSync(fliskDir)) {
+          ensureDirectory(fliskDir);
+          createdFliskDir = true;
+          if (!quiet) showSuccess("Created: .flisk/ directory");
         }
 
         if (projectJsonBefore !== null && options.force) {

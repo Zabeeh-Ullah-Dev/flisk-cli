@@ -27,7 +27,7 @@ The ops checklist for cutting a Flisk CLI release, repairing one that only half 
 
 The version is picked by the workflow, not by a file: the highest of `package.json` and the latest npm version, plus one for every version already on npm or on `flisk-sh/releases`. `package.json` on `main` can lag; the workflow bumps it back through a PR.
 
-CI pins its Node versions so a runner image update cannot change a result, and pins them to patched releases, because a pin never takes a security fix by itself. Jobs use `22.23.5` (the Node 22 LTS line), except the two published-package jobs in `ci.yml`, which use `22.12.0`, the lowest version `engines.node` in `cli/package.json` allows. `release-candidate.yml`, `release-binaries.yml`, `publish-flisk-import.yml` and `publish-existing-npm-to-github-packages.yml` use `24.22.3`: the binaries are built and published on it (npm trusted publishing needs the npm 11 that Node 24 bundles), so the candidate tests on the same Node. When Node ships a security release (nodejs.org/en/blog/vulnerability), move the patched pins to the new patch versions: change every `node-version:` with that value under `.github/` and the matching `EXPECTED` entries in `scripts/scores/action-consistency.mjs`. Dependabot does not update `node-version` inputs, so `node-pins.yml` runs `scripts/check-node-pins.mjs` every Monday and fails when a pin is behind the newest release of its line (the `engines.node` floor is exempt).
+CI pins its Node versions so a runner image update cannot change a result, and pins them to patched releases, because a pin never takes a security fix by itself. Jobs use `22.23.5` (the Node 22 LTS line), except the two published-package jobs in `ci.yml`, which use `22.12.0`, the lowest version `engines.node` in `cli/package.json` allows. `release-candidate.yml` and `release-binaries.yml` use `24.22.3`: the binaries are built and published on it (npm trusted publishing needs the npm 11 that Node 24 bundles), so the candidate tests on the same Node. The parked `publish-flisk-import.yml` and GitHub Packages backfill workflows also pin `24.22.3`. When Node ships a security release (nodejs.org/en/blog/vulnerability), move the patched pins to the new patch versions: change every `node-version:` with that value under `.github/` and the matching `EXPECTED` entries in `scripts/scores/action-consistency.mjs`. Dependabot does not update `node-version` inputs, so `node-pins.yml` runs `scripts/check-node-pins.mjs` every Monday and fails when a pin is behind the newest release of its line (the `engines.node` floor is exempt).
 
 ## The pipeline at a glance
 
@@ -261,15 +261,24 @@ OpenSSF Scorecard's Signed-Releases check reads the last five releases of `flisk
 
 ## Backfill GitHub Packages
 
-To publish an already-released npm version to GitHub Packages without cutting another release:
+The backfill workflow is intentionally parked in `.github/workflows-disabled/`. For a version already on public npm that needs a backfill, restore the workflow through a maintainer PR before dispatching it.
 
-**Actions → Publish existing npm version to GitHub Packages** → enter the version, or:
+1. On a branch from the default branch, move the workflow into the active directory.
 
-```bash
-gh workflow run publish-existing-npm-to-github-packages.yml -f version=<version>
-```
+   ```bash
+   git mv .github/workflows-disabled/publish-existing-npm-to-github-packages.yml .github/workflows/
+   ```
 
-It downloads the exact public npm tarball, publishes it to `npm.pkg.github.com`, then fetches the tarball back from GitHub Packages, checks its sha512 against the npm tarball, and installs that file in a clean prefix to verify. If the package is the first publication, make it public in the package settings and confirm it is linked to `flisk-sh/flisk`.
+2. Move its entry to the active list in [the workflow inventory README](../.github/workflows-disabled/README.md), update the job's reason in `.github/ci-inventory.json`, and merge the PR to the default branch. Check that GitHub lists the workflow.
+
+   ```bash
+   gh workflow list --repo flisk-sh/flisk-cli --all
+   ```
+
+3. In **Actions → Publish existing npm version to GitHub Packages → Run workflow**, select the default branch and enter the version without a leading `v`. Wait for the publish and install verification job to succeed.
+4. After verification, return the workflow to the disabled directory and restore the inventory entries through a follow-up PR.
+
+The job downloads the exact public npm tarball, checks its sha512 against npm metadata, and publishes it to `npm.pkg.github.com`. It downloads the GitHub Packages tarball, checks its sha512, and runs `flisk --version` from it. For the first publication, make the package public in its settings and confirm it is linked to `flisk-sh/flisk-cli`.
 
 ## Unscoped npm package (flisk)
 

@@ -9,7 +9,7 @@ import path from "node:path";
 import { Command } from "commander";
 import { byCodeUnit } from "../utils/compare.js";
 import { buildBoard, buildKit, buildStatusGrid, createInitialDistribution, DISTRIBUTION_FILE, distributionWarnings, formatBoard, formatStatusGrid, mergeDistribution, readDistributionFile, writeKit, } from "../utils/distribution.js";
-import { errorFactories, FliskError, runCommand } from "../utils/errors.js";
+import { errorFactories, FliskError, NoResourcesError, runCommand } from "../utils/errors.js";
 import { formatCount } from "../utils/formatting.js";
 import { createMachineEnvelope, writeMachineError } from "../utils/machine-output.js";
 import { findProjectRoot } from "../utils/paths.js";
@@ -78,14 +78,15 @@ const kitCommand = new Command("kit")
         const outDir = path.resolve(options.out ?? path.join(root, "distribution", resource.name));
         const didExist = kit.files.some((file) => fs.existsSync(path.join(outDir, file.path)));
         if (options.json) {
+            const reportPath = (file) => (path.relative(root, file) || file).split(path.sep).join("/");
             if (options.dryRun) {
                 console.log(JSON.stringify(createMachineEnvelope({
                     resource: resource.name,
-                    outDir: path.relative(root, outDir) || outDir,
+                    outDir: reportPath(outDir),
                     didExist,
                     writtenFiles: [],
                     plannedFiles: kit.files.map((file) => ({
-                        path: path.relative(root, path.join(outDir, file.path)) || file.path,
+                        path: reportPath(path.join(outDir, file.path)),
                         content: file.content,
                     })),
                     warnings: kit.warnings,
@@ -95,9 +96,9 @@ const kitCommand = new Command("kit")
                 const written = writeKit(kit, outDir, Boolean(options.force));
                 console.log(JSON.stringify(createMachineEnvelope({
                     resource: resource.name,
-                    outDir: path.relative(root, outDir) || outDir,
+                    outDir: reportPath(outDir),
                     didExist,
-                    writtenFiles: written.map((file) => path.relative(root, file) || file),
+                    writtenFiles: written.map(reportPath),
                     plannedFiles: [],
                     warnings: kit.warnings,
                 })));
@@ -177,6 +178,11 @@ const statusSubcommand = new Command("status")
             const initial = resetting || !existing
                 ? createInitialDistribution(resources)
                 : mergeDistribution(existing, resources);
+            if (Object.keys(initial.apps).length === 0) {
+                throw new NoResourcesError("No resources to distribute.", [
+                    "Create a resource with: flisk resource <name>",
+                ]);
+            }
             if (options.dryRun) {
                 if (options.json) {
                     console.log(JSON.stringify(createMachineEnvelope({

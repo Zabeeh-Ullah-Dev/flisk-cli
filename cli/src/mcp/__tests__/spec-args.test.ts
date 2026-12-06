@@ -407,7 +407,7 @@ describe("tool argument tables emit the argv the contract promises", () => {
     // Refusals reach the caller before any command runs, with the same text the
     // hand-written builders produced.
     ["status", { stack: "--strict" }, "stack must be a name"],
-    ["logs", { tail: "5" }, "tail must be a positive integer"],
+    ["logs", { tail: "5" }, "tail must be an integer from 1 to 10000"],
     ["logs", { since: 5 }, "since must be a duration"],
     ["logs", { source: "stderr" }, "source must be runtime or build"],
     ["resource_restart", {}, "resource is required"],

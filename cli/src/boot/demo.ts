@@ -10,7 +10,7 @@ import { type DemoRootOptions, tiltWatchPorts } from "../utils/demo-args.js";
 import type { DemoPhase, DemoPhaseStatus } from "../utils/demo-stage.js";
 import { directoryStats } from "../utils/directory-stats.js";
 import { formatBytes } from "../utils/formatting.js";
-import { checkColimaGate, checkPlatformGate } from "./error-gate.js";
+import { checkColimaGate, checkPlatformGate, checkRootOptionGates } from "./error-gate.js";
 
 /** What the one-command flow needs from the boot tail. The optional fields default to the real process. */
 export interface DemoBootstrapInput {
@@ -32,6 +32,8 @@ export interface DemoBootstrapInput {
  *          the one-command flow and boot should continue to `parseAsync`.
  */
 export async function runDemoBootstrap(input: DemoBootstrapInput): Promise<number | undefined> {
+  const gateCode = checkRootOptionGates(input.rootOptions);
+  if (gateCode !== undefined) return gateCode;
   const templateArg = input.rootOptions.template;
   if (input.rootOptions.reset) {
     return resetDemoFolders(input);

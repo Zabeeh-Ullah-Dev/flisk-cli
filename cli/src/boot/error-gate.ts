@@ -19,18 +19,27 @@ import { resolveHelpTarget } from "../utils/help-command.js";
  * @returns The exit code when a gate ended the run, or `undefined` to continue booting.
  */
 export function checkRootOptionGates(rootOptions: DemoRootOptions): number | undefined {
-  const templateArg = rootOptions.template;
-  if (templateArg && rootOptions.help) {
-    if (templateArg === "demo") showDemoHelp();
+  const { template, reset, help, unknownOption, unexpectedOperand, projectError } = rootOptions;
+  if (!template && !reset) return undefined;
+  if (help) {
+    if (reset || template === "demo") showDemoHelp();
     else showHelp();
     return 0;
   }
-  if (templateArg && rootOptions.unknownOption) {
-    console.error(chalk.red(`error: unknown option '${rootOptions.unknownOption}'`));
+  if (unknownOption) {
+    console.error(chalk.red(`error: unknown option '${unknownOption}'`));
     return 1;
   }
-  if (templateArg && rootOptions.projectError) {
-    console.error(chalk.red(`❌ ${rootOptions.projectError}`));
+  if (unexpectedOperand !== undefined) {
+    console.error(
+      chalk.red(
+        `error: too many arguments for ${reset ? "--reset" : "demo"} (unexpected '${unexpectedOperand}')`,
+      ),
+    );
+    return 1;
+  }
+  if (projectError) {
+    console.error(chalk.red(`❌ ${projectError}`));
     return 1;
   }
   return undefined;
@@ -92,6 +101,18 @@ export function checkHelpGates(argv: string[], program: Command): number | undef
   if (argv.length === 3 && helpArg && ["-h", "--help", "help"].includes(helpArg)) {
     showHelp();
     return 0;
+  }
+
+  // `flisk -h <cmd>` and `flisk --help <cmd>` answer like `flisk help <cmd>` (#105), not with the
+  // root help that Commander prints for a root flag. `help` itself is not a program command, so
+  // `flisk -h help` keeps the root help that `flisk help -h` prints.
+  if (
+    (helpArg === "-h" || helpArg === "--help") &&
+    argv[3] &&
+    !argv[3].startsWith("-") &&
+    argv[3] !== "help"
+  ) {
+    argv.splice(2, 1, "help");
   }
 
   const helpArgs = argv.slice(2);

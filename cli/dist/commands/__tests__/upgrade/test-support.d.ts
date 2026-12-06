@@ -68,6 +68,8 @@ export declare function stubFetchBinaryAndNpm({ tag, npmVersion, npmStatus, }: {
     npmStatus?: number;
 }): void;
 export declare function stubFetchReleaseNotFound(): void;
+/** Stubs a standalone `flisk` binary on PATH whose `flisk version` reports `version`. */
+export declare function stubBinaryOnPath(root: string, version: string): string;
 export declare function stubFetchLatestThenAssetFailure(): void;
 type GitHubReleaseFetchOptions = {
     sumsText: string;

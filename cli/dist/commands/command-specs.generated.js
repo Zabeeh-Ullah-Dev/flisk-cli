@@ -204,7 +204,7 @@ export const COMMAND_SPECS = [
             },
             {
                 flags: "--only <services...>",
-                description: "Start only these services plus what the Tiltfile enables for them (their dependsOn services and shared infrastructure). With a stack, names must belong to that stack; dependencies may cross stacks",
+                description: "Start only these services plus what the Tiltfile enables for them (their dependsOn services and shared infrastructure). Names are space- or comma-separated. With a stack, names must belong to that stack; dependencies may cross stacks",
             },
             {
                 flags: "--profile <names...>",
@@ -630,7 +630,11 @@ export const COMMAND_SPECS = [
                 variadic: true,
             },
         ],
-        helpTexts: {},
+        helpTexts: {
+            after: [
+                "\nExamples:\n  flisk export render\n  flisk export wrangler --resource api --dry-run\n  flisk export compose --out ./out",
+            ],
+        },
         subcommands: [],
     },
     {
@@ -682,7 +686,11 @@ export const COMMAND_SPECS = [
                 variadic: true,
             },
         ],
-        helpTexts: {},
+        helpTexts: {
+            after: [
+                "\nExamples:\n  flisk import --dry-run\n  flisk import ./my-app --yes\n  flisk import tiltfile --dry-run",
+            ],
+        },
         subcommands: [
             {
                 name: "compose",
@@ -984,12 +992,12 @@ export const COMMAND_SPECS = [
             },
             {
                 flags: "-t, --type <type>",
-                description: "Resource type: backend, frontend, worker, mcp, agent, inference, bring-your-own, database, queue, storage, mail, payment, sdk",
+                description: "Resource type: backend, frontend, worker, mcp, agent, inference, bring-your-own, database, queue, storage, mail, payment, sdk (register an existing package with a service.json)",
                 defaultValue: "backend",
             },
             {
                 flags: "--framework <id>",
-                description: "Framework: frontend react (default), vue, svelte, preact, lit, solid, qwik, vanilla, tanstack-router, next; backend hono (default), express, elysia, fastify, nestjs, koa, h3 (list them with --frameworks); database postgres (default, the shared Flisk Postgres), redis, qdrant, minio, mlflow, mysql, mongodb, clickhouse; queue nats (default), rabbitmq",
+                description: "Framework: frontend react (default), vue, svelte, preact, lit, solid, qwik, vanilla, tanstack-router, next; backend hono (default), express, elysia, fastify, nestjs, koa, h3 (list them with --frameworks); database postgres (default, the shared Flisk Postgres), redis, qdrant, mlflow, mysql, mongodb, clickhouse; queue nats (default), rabbitmq; storage minio (default); mail mailpit (default); payment stripe-mock (default)",
             },
             {
                 flags: "--frameworks",
@@ -1378,7 +1386,7 @@ export const COMMAND_SPECS = [
             {
                 name: "regenerate",
                 path: ["config", "regenerate"],
-                description: "Regenerate all 4 master config files from .flisk/project.json",
+                description: "Regenerate the master config files from .flisk/project.json",
                 aliases: [],
                 hidden: false,
                 hasAction: true,
@@ -1390,6 +1398,11 @@ export const COMMAND_SPECS = [
                     {
                         flags: "--dry-run",
                         description: "Show what would change without writing files",
+                    },
+                    {
+                        flags: "--force",
+                        description: "Overwrite tracked runtime asset files that differ from the engine copy",
+                        defaultValue: false,
                     },
                     {
                         flags: "--ignore-version",
@@ -1678,7 +1691,7 @@ export const COMMAND_SPECS = [
         arguments: [],
         helpTexts: {
             after: [
-                "\nRuns the `fliskos` command when it is on PATH, otherwise opens FliskOS.app (macOS). Flisk never\ninstalls it: @flisk-sh/fliskos (npm install --global @flisk-sh/fliskos) or https://github.com/flisk-sh/fliskos.\nFliskOS.app takes none of the options. For a terminal dashboard of the running stack use `flisk ui`.\n",
+                "\nRuns the `fliskos` command when it is on PATH, otherwise opens FliskOS.app (macOS). Flisk never\ninstalls it: @flisk-sh/fliskos (npm install --global @flisk-sh/fliskos) or https://github.com/flisk-sh/fliskos.\nFliskOS.app takes none of the options. For a terminal dashboard of the running stack use `flisk ui`.\n\nExamples:\n  flisk os\n  flisk os --project ./my-app\n  flisk os --no-open --json\n",
             ],
         },
         subcommands: [],
@@ -1746,7 +1759,11 @@ export const COMMAND_SPECS = [
                         defaultValue: "MAINTAINERS.md",
                     },
                 ],
-                helpTexts: {},
+                helpTexts: {
+                    after: [
+                        "\nExamples:\n  flisk maintainers check\n  flisk maintainers check docs/project/MAINTAINERS.md",
+                    ],
+                },
                 subcommands: [],
             },
         ],

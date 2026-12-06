@@ -11,7 +11,11 @@ beforeEach(() => {
 
 import { FliskError } from "../../../utils/errors.js";
 import { PROJECT_TEMPLATES } from "../../../utils/project-templates.js";
-import { KEBAB_CASE_REGEX, validateResourceName } from "../../../utils/validation.js";
+import {
+  KEBAB_CASE_REGEX,
+  MAX_NAME_LENGTH,
+  validateResourceName,
+} from "../../../utils/validation.js";
 
 import {
   buildLogsArgs,
@@ -87,7 +91,7 @@ describe("argument building", () => {
     expect(() => upArgs.build({ profile: "heavy" })).toThrow("profile must be an array");
     expect(() => upArgs.build({ envFile: "" })).toThrow("envFile must be a non-empty path");
     expect(() => upArgs.build({ envFile: "-rf" })).toThrow("envFile must be a non-empty path");
-    expect(() => logsArgs.build({ tail: "5" })).toThrow("tail must be a positive integer");
+    expect(() => logsArgs.build({ tail: "5" })).toThrow("tail must be an integer from 1 to 10000");
     expect(() => logsArgs.build({ since: 5 })).toThrow("since must be a duration");
   });
   it("builds and validates logs arguments", () => {
@@ -483,12 +487,24 @@ describe("argument building", () => {
     }
   });
 
-  it("publishes the CLI's kebab-case rule as the name schema's pattern", () => {
+  it("publishes the CLI's kebab-case pattern and name length limit", () => {
     const tool = createFliskTools(async () => ({ exitCode: 0, stdout: "", stderr: "" })).find(
       (t) => t.name === "resource_create",
     );
-    const schema = tool?.inputSchema as { properties: { name: { pattern?: string } } };
-    expect(schema.properties.name.pattern).toBe(KEBAB_CASE_REGEX.source);
+    expect(tool?.inputSchema).toMatchObject({
+      properties: {
+        name: { pattern: KEBAB_CASE_REGEX.source, maxLength: MAX_NAME_LENGTH },
+      },
+    });
+  });
+
+  it("enforces the published resource name length limit at runtime", () => {
+    const name = "a".repeat(MAX_NAME_LENGTH);
+    expect(resourceCreateArgs.build({ name })).toContain(name);
+    const tooLong = "a".repeat(MAX_NAME_LENGTH + 1);
+    expect(() => resourceCreateArgs.build({ name: tooLong })).toThrow(
+      validateResourceName(tooLong).error,
+    );
   });
 
   it("builds stack_assign arguments with one --resources= per name", () => {

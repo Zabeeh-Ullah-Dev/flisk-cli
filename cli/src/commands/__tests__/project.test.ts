@@ -514,6 +514,56 @@ describe("project command action", () => {
     expect(existsSync(projectJsonPath())).toBe(false);
   });
 
+  it.each([
+    { label: "a missing file", content: undefined, problem: "Config file not found" },
+    { label: "invalid JSON", content: '{"unfinished":', problem: "(line 1)" },
+    { label: "a missing schema", content: "{}", problem: ".project" },
+    {
+      label: "an invalid discovery field",
+      content: JSON.stringify({ ...projectConfig([]), discovery: "invalid" }),
+      problem: ".discovery",
+    },
+  ])("rejects --config-file with $label before creating .flisk", async ({ content, problem }) => {
+    const configFile = join(root, "config input.json");
+    if (content !== undefined) writeFileSync(configFile, content);
+
+    const result = runProject({ yes: true, configFile });
+    await expect(result).rejects.toMatchObject({
+      code: "CONFIG_INVALID",
+      message: expect.stringContaining(configFile),
+    });
+    await expect(result).rejects.toThrow(problem);
+    expect(existsSync(join(root, ".flisk"))).toBe(false);
+    expect(mocks.generateMasterConfigs).not.toHaveBeenCalled();
+    expect(mocks.ensureEnvFile).not.toHaveBeenCalled();
+  });
+
+  it("normalizes legacy phases and preserves user data from a valid --config-file", async () => {
+    const { phases, ...original } = projectConfig(["catalog"]);
+    const configFile = join(root, "legacy config.json");
+    const stacks = Object.fromEntries(
+      Object.entries(phases).map(([name, { enabledStacks, ...phase }]) => [
+        name,
+        { ...phase, services: enabledStacks },
+      ]),
+    );
+    const input = JSON.stringify({
+      ...original,
+      project: { ...original.project, name: "  imported-project  " },
+      stacks,
+      "x-example-label": "keep this label",
+    });
+    writeFileSync(configFile, input);
+
+    await runProject({ yes: true, configFile });
+
+    const saved = readProjectConfig();
+    expect(saved.project.name).toBe("imported-project");
+    expect(saved.phases.pre_alpha.enabledStacks).toEqual(["catalog"]);
+    expect(saved).toMatchObject({ "x-example-label": "keep this label" });
+    expect(readFileSync(configFile, "utf8")).toBe(input);
+  });
+
   it("refuses --name that would rename an existing project", async () => {
     const original = writeProjectConfig(projectConfig([]));
 

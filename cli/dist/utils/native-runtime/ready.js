@@ -59,10 +59,12 @@ export function isPortListening(port, timeoutMs = 1_000) {
         socket.once("error", () => finish(false, false));
     });
 }
-async function healthCheckStatus(url) {
+async function healthCheckStatus(url, onFailedStatus) {
     try {
         const response = await fetch(url, { signal: AbortSignal.timeout(2_000), redirect: "manual" });
         await response.body?.cancel();
+        if (response.status >= 400)
+            onFailedStatus?.(response.status);
         return response.status < 400 ? response.status : null;
     }
     catch {
@@ -75,7 +77,7 @@ async function healthCheckStatus(url) {
  * never sees a bare connect that it would log as a reset. TCP and command checks keep their
  * own probe. This is shared by `up`, `status` and `--wait` through `waitForServiceReady`.
  */
-export async function probeServiceReady(plan) {
+export async function probeServiceReady(plan, onFailedStatus) {
     const readiness = plan.healthCheckDisabled ? undefined : plan.readiness;
     if (readiness?.kind === "port") {
         return (await isPortListening(readiness.port)) ? 0 : null;
@@ -84,7 +86,7 @@ export async function probeServiceReady(plan) {
         return (await readinessCommandPasses(readiness.command, plan)) ? 0 : null;
     }
     if (plan.healthUrl)
-        return healthCheckStatus(plan.healthUrl);
+        return healthCheckStatus(plan.healthUrl, onFailedStatus);
     return plan.port !== undefined && (await isPortListening(plan.port)) ? 0 : null;
 }
 /** Polls a plan's readiness signal until it passes, `isAlive` turns false, or the timeout passes. */
@@ -101,7 +103,7 @@ export async function waitForServiceReady(plan, options) {
             return true;
         if (!options.isAlive())
             return false;
-        const status = await probeServiceReady(plan);
+        const status = await probeServiceReady(plan, options.onFailedStatus);
         if (status !== null) {
             if (status > 0)
                 options.onStatus?.(status);
@@ -116,14 +118,17 @@ export async function waitForServiceReady(plan, options) {
     return options.isFinished?.() === true;
 }
 /** What a service that never became ready was waiting for. */
-export function notReadyReason(plan) {
+export function notReadyReason(plan, lastFailedStatus) {
     if (plan.readiness?.kind === "port")
         return `nothing listening on port ${plan.readiness.port}`;
     if (plan.readiness?.kind === "command") {
         return `healthCheck.command never exited 0: ${plan.readiness.command.join(" ")}`;
     }
-    if (plan.healthUrl)
-        return `no answer from ${plan.healthUrl}`;
+    if (plan.healthUrl) {
+        return lastFailedStatus === undefined
+            ? `no answer from ${plan.healthUrl}`
+            : `${plan.healthUrl} returned HTTP ${lastFailedStatus}`;
+    }
     if (plan.port !== undefined)
         return `nothing listening on port ${plan.port}`;
     return "the process exited before it was ready";
@@ -152,12 +157,12 @@ export function missingProgramNote(plan) {
     return program ? `: ${plan.name} runs ${program}, which is not installed` : "";
 }
 /** Why a service's first start reported not-ready. */
-export function startFailureReason(plan, gaveUp, lastExitCode, readyTimeoutMs) {
+export function startFailureReason(plan, gaveUp, lastExitCode, readyTimeoutMs, lastFailedStatus) {
     if (plan.job)
         return "the job did not exit 0; see its output above";
     if (gaveUp)
         return missingProgramReason(plan, lastExitCode);
-    return `not ready after ${Math.round((readyTimeoutMs ?? DEFAULT_READY_TIMEOUT_MS) / 1000)}s (${notReadyReason(plan)})`;
+    return `not ready after ${Math.round((readyTimeoutMs ?? DEFAULT_READY_TIMEOUT_MS) / 1000)}s (${notReadyReason(plan, lastFailedStatus)})`;
 }
 /** Runs a `healthCheck.command` once from the service folder with its env; true when it exits 0. */
 function readinessCommandPasses(command, plan) {

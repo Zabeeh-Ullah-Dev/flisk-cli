@@ -310,6 +310,35 @@ describe("upgradeCommand action handler", () => {
       expect(m.execSyncMock).not.toHaveBeenCalled();
     });
 
+    it("reports aheadOfChannel instead of an upgrade when the running version is newer (#275)", async () => {
+      m.getPackageVersionMock.mockReturnValue("1.5.0");
+
+      const res = await runUpgrade(["--dry-run", "--json"]);
+
+      expect(res.status).toBe(0);
+      const { data } = JSON.parse(res.stdout);
+      expect(data).toMatchObject({
+        currentVersion: "1.5.0",
+        latestVersion: "1.4.0",
+        upgradeAvailable: false,
+        aheadOfChannel: true,
+        method: "bun",
+        path: bunBin,
+      });
+    });
+
+    it("says there is nothing to do when the running version is newer than npm latest (#275)", async () => {
+      m.getPackageVersionMock.mockReturnValue("1.5.0");
+
+      const res = await runUpgrade(["--dry-run"]);
+
+      expect(res.status).toBe(0);
+      expect(res.stdout).not.toContain("Upgrade available");
+      expect(res.stdout).toContain(
+        "You are on 1.5.0; the npm channel's latest is 1.4.0 (older). Nothing to do.",
+      );
+    });
+
     it("returns a successful JSON envelope without npm on PATH", async () => {
       const res = await runUpgrade(["--dry-run", "--json"]);
 

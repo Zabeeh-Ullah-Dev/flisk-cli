@@ -19,7 +19,8 @@ export const logsArgs = argSpec(
     option("--tail", {
       as: "int",
       min: 1,
-      invalid: "tail must be a positive integer",
+      max: 10000,
+      invalid: "tail must be an integer from 1 to 10000",
       suggestions: ["Pass a whole number from 1 to 10000, or omit tail for the last 200 lines"],
       description: null,
       schema: { maximum: 10000 },

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Flisk Landscape contributors
 // SPDX-License-Identifier: MIT
 import { EventEmitter } from "node:events";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -17,6 +17,7 @@ vi.mock("node:child_process", async (importOriginal) => ({
 
 import { createTempProject, npxArgs, runCommandInProcess } from "../../test-support/index.js";
 import { itSelectsPackageRunner } from "../../test-support/runner-selection.js";
+import type { PackageRunnerRuntime } from "../../utils/npx-invocation.js";
 import { findProjectRoot } from "../../utils/paths.js";
 import {
   buildForwardedExportArgs,
@@ -179,20 +180,13 @@ describe("flisk export", () => {
     expect(npxArgs(ok.calls[0][1] as string[])).toEqual(["--yes", EXPORT_PACKAGE, "render"]);
   });
 
-  it("says the package may be unavailable when the exporter exits non-zero", async () => {
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    try {
-      const failed = fakeSpawn({ code: 1 });
-      expect(await runExport(["render"], failed.spawnFn, {})).toBe(1);
-      const printed = error.mock.calls.map((call) => String(call[0])).join("\n");
-      expect(printed).toContain(`${EXPORT_PACKAGE} exited with code 1`);
-      expect(printed).toContain("could not download it");
-    } finally {
-      error.mockRestore();
-    }
-  });
-
-  it.each([
+  it.each<{
+    name: string;
+    chunks: Array<string | Buffer>;
+    runner?: string;
+    runtime?: PackageRunnerRuntime;
+    showsNetworkHint: boolean;
+  }>([
     {
       name: "exporter input errors, including a split UTF-8 character",
       chunks: (() => {
@@ -276,35 +270,146 @@ describe("flisk export", () => {
       showsNetworkHint: false,
     },
     {
-      name: "network errors",
-      chunks: ["Error: getaddrinfo ENOTFOUND registry.npmjs.org\n"],
-      showsNetworkHint: true,
+      name: "an exporter validation message mentioning a network",
+      chunks: ["Error: unknown network 'private'\n"],
+      showsNetworkHint: false,
     },
     {
-      name: "lowercase error line that is still a network failure",
-      chunks: ["error: fetch failed\n"],
-      showsNetworkHint: true,
+      name: "an exporter error without a standard prefix",
+      chunks: ['No resource named "nope" was found\nResources found: db\n'],
+      showsNetworkHint: false,
     },
     {
-      name: "npm-style errors without an Error line",
+      name: "legacy npm package lookup failures",
       chunks: ["npm ERR! code E404\n"],
       showsNetworkHint: true,
     },
     {
-      name: "empty stderr after a non-zero exit (likely a failed download)",
-      chunks: [],
+      name: "modern npm network failure split across chunks with ANSI and CRLF",
+      chunks: ["npm \u001b[31merror\u001b[39m code ECONN", "REFUSED\r\n"],
       showsNetworkHint: true,
+    },
+    {
+      name: "npm could not find the package executable",
+      chunks: ["npm error could not determine executable to run\n"],
+      showsNetworkHint: true,
+    },
+    ...[
+      [429, "Too Many Requests"],
+      [500, "Internal Server Error"],
+      [502, "Bad Gateway"],
+      [503, "Service Unavailable"],
+      [504, "Gateway Timeout"],
+    ].map(([status, reason]) => ({
+      name: `npm registry HTTP ${status}`,
+      chunks: [
+        `npm error code E${status}\n`,
+        `npm error ${status} ${reason} - GET https://registry.npmjs.org/@flisk-sh%2fflisk-export\n`,
+      ],
+      showsNetworkHint: true,
+    })),
+    {
+      name: "an npm JSON response suffix after an encoded scoped package under a registry subpath",
+      chunks: [
+        "npm error code E429\n",
+        "npm error 429 Too Many Requests - GET https://registry.example/npm/%40flisk-sh%2Fflisk-export - Try again later\n",
+      ],
+      showsNetworkHint: true,
+    },
+    {
+      name: "an npm registry failure while downloading the export package tarball",
+      chunks: [
+        "npm error code E503\n",
+        "npm error 503 Service Unavailable - GET https://registry.example/npm/@flisk-sh/flisk-export/-/flisk-export-0.10.0.tgz\n",
+      ],
+      showsNetworkHint: true,
+    },
+    {
+      name: "an npm registry failure for a different scoped package",
+      chunks: [
+        "npm error code E503\n",
+        "npm error 503 Service Unavailable - GET https://registry.example/npm/@other-scope/flisk-export\n",
+      ],
+      showsNetworkHint: false,
+    },
+    {
+      name: "an HTTP error reported by the exporter despite an npm code line",
+      chunks: [
+        "npm error code E503\n",
+        "Error: 503 Service Unavailable - GET https://example.com\n",
+      ],
+      showsNetworkHint: false,
+    },
+    {
+      name: "Bun could not resolve the export package",
+      chunks: [`error: ${EXPORT_PACKAGE} failed to resolve\n`],
+      runner: "bunx",
+      showsNetworkHint: true,
+    },
+    {
+      name: "Bun could not find the package executable",
+      chunks: ["error: could not determine executable to run for package @flisk-sh/flisk-export\n"],
+      runner: "bunx",
+      showsNetworkHint: true,
+    },
+    {
+      name: "an executable error for another package under Bun",
+      chunks: ["error: could not determine executable to run for package something-else\n"],
+      runner: "bunx",
+      showsNetworkHint: false,
+    },
+    {
+      name: "a Bun diagnostic under npx",
+      chunks: [`error: ${EXPORT_PACKAGE} failed to resolve\n`],
+      showsNetworkHint: false,
+    },
+    {
+      name: "an npm diagnostic under Bun",
+      chunks: ["npm error code E404\n"],
+      runner: "bunx",
+      showsNetworkHint: false,
+    },
+    {
+      name: "a cmd launcher diagnostic under a direct npx invocation",
+      chunks: ["'npx.cmd' is not recognized as an internal or external command,\r\n"],
+      runtime: { platform: "linux" as const },
+      showsNetworkHint: false,
+    },
+    {
+      name: "a cmd launcher diagnostic when npx.cmd runs through cmd.exe",
+      chunks: ["'npx.cmd' is not recognized as an internal or external command,\r\n"],
+      runtime: { platform: "win32" as const, execPath: "C:\\tools\\flisk.exe", comSpec: "cmd.exe" },
+      showsNetworkHint: true,
+    },
+    {
+      name: "an ambiguous bare fetch error",
+      chunks: ["error: fetch failed\n"],
+      showsNetworkHint: false,
+    },
+    {
+      name: "an npm error unrelated to fetching or starting the export package",
+      chunks: ["npm error code ELIFECYCLE\n"],
+      showsNetworkHint: false,
+    },
+    {
+      name: "a silent non-zero exit",
+      chunks: [],
+      showsNetworkHint: false,
     },
   ])(
     "classifies $name while forwarding stderr chunks unchanged",
-    async ({ chunks, showsNetworkHint }) => {
+    async ({ chunks, runner, runtime, showsNetworkHint }) => {
+      const runnerPath = runner === "bunx" ? createTempProject() : "";
+      if (runnerPath) {
+        writeFileSync(join(runnerPath, process.platform === "win32" ? "bunx.exe" : "bunx"), "");
+      }
       const error = vi.spyOn(console, "error").mockImplementation(() => {});
       const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
       try {
         const failed = fakeSpawn({ code: 1, stderr: chunks });
-        expect(await runExport(["render"], failed.spawnFn, {})).toBe(1);
+        expect(await runExport(["render"], failed.spawnFn, { PATH: runnerPath }, runtime)).toBe(1);
         const printed = error.mock.calls.map((call) => String(call[0])).join("\n");
-        expect(printed.includes("could not download it")).toBe(showsNetworkHint);
+        expect(printed.includes("FLISK_EXPORT_PACKAGE")).toBe(showsNetworkHint);
         expect(stderr.mock.calls.map(([chunk]) => chunk)).toEqual(
           chunks.map((chunk) => (Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))),
         );

@@ -42,13 +42,27 @@ function gitQuery(
 }
 
 /**
+ * Every git-tracked file path (project-relative POSIX) under `paths`, from one `git ls-files` call.
+ * Returns null when git cannot answer.
+ */
+export function listTrackedFiles(
+  projectRoot: string,
+  paths: readonly string[],
+): Set<string> | null {
+  if (paths.length === 0) return new Set();
+  const result = gitQuery(projectRoot, ["ls-files", "-z", "--", ...paths]);
+  if (result === null || result.status !== 0) return null;
+  return new Set(result.stdout.split("\0").filter((entry) => entry !== ""));
+}
+
+/**
  * The paths among `paths` git tracks, from one `git ls-files`: a directory counts as tracked when anything
  * under it is listed. Null when git cannot answer: unknown counts as tracked, so nothing is hidden by mistake.
  */
 function trackedPaths(projectRoot: string, paths: string[]): Set<string> | null {
-  const result = gitQuery(projectRoot, ["ls-files", "-z", "--", ...paths]);
-  if (result === null || result.status !== 0) return null;
-  const listed = result.stdout.split("\0").filter((entry) => entry !== "");
+  const listedSet = listTrackedFiles(projectRoot, paths);
+  if (listedSet === null) return null;
+  const listed = [...listedSet];
   return new Set(
     paths.filter((path) => listed.some((entry) => entry === path || entry.startsWith(`${path}/`))),
   );

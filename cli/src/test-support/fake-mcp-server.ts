@@ -11,8 +11,8 @@ export interface FakeMcpServerOptions {
   endpoint?: string;
   /** Answer JSON-RPC in event-stream framing instead of plain JSON. */
   isEventStream?: boolean;
-  /** readOnlyHint on every tool. Default true. */
-  isReadOnly?: boolean;
+  /** readOnlyHint on the lookup tool. Default true. Pass null to omit annotations. */
+  isReadOnly?: boolean | null;
   /** Declare and serve one prompt. Default true. */
   hasPrompts?: boolean;
   /** Status for GET on the endpoint. Default 405. */
@@ -52,7 +52,7 @@ const PNG = Buffer.from(
   "hex",
 );
 
-const TOOLS = (isReadOnly: boolean) => [
+const TOOLS = (isReadOnly: boolean | null) => [
   {
     name: "lookup",
     description: "Look something up",
@@ -65,7 +65,7 @@ const TOOLS = (isReadOnly: boolean) => [
       },
       required: ["query", "limit"],
     },
-    annotations: { readOnlyHint: isReadOnly },
+    ...(isReadOnly === null ? {} : { annotations: { readOnlyHint: isReadOnly } }),
   },
   {
     name: "ping",
@@ -113,7 +113,10 @@ export async function startFakeMcpServer(
         },
       };
     }
-    if (method === "tools/list") return { result: { tools: TOOLS(options.isReadOnly ?? true) } };
+    if (method === "tools/list")
+      return {
+        result: { tools: TOOLS(options.isReadOnly === undefined ? true : options.isReadOnly) },
+      };
     if (method === "tools/call") {
       return { result: { content: [{ type: "text", text: `called ${String(params.name)}` }] } };
     }

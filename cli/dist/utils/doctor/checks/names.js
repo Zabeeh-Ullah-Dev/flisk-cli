@@ -1,11 +1,11 @@
 // Copyright (c) 2026 Flisk Landscape contributors
 // SPDX-License-Identifier: MIT
-import { relative } from "node:path";
 import { BRING_YOUR_OWN_TYPE } from "../../constants.js";
 import { formatCount } from "../../formatting.js";
 import { isNativeService } from "../../native-service.js";
 import { findProjectRoot } from "../../paths.js";
 import { isApiServiceType } from "../../resource-kind.js";
+import { relativeResourceManifest } from "../../resource-relative-path.js";
 import { discoverResourcesFromRoot } from "../../services.js";
 /**
  * Two resources with one appName share a Compose service name and Traefik router and service names
@@ -15,7 +15,7 @@ export function checkDuplicateResourceNames(projectRoot = findProjectRoot() ?? p
     const byName = new Map();
     for (const resource of resources) {
         const paths = byName.get(resource.name) ?? [];
-        paths.push(relative(projectRoot, resource.configPath) || resource.configPath);
+        paths.push(relativeResourceManifest(projectRoot, resource.configPath));
         byName.set(resource.name, paths);
     }
     const duplicates = [...byName].filter(([, paths]) => paths.length > 1);

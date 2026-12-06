@@ -561,6 +561,31 @@ describe("nativeUpStart", () => {
     expect(exit).toHaveBeenCalledWith(1);
   });
 
+  it("names ready services that will be stopped after another service fails", async () => {
+    const root = createTempDir();
+    const stateDir = join(root, ".flisk", "native");
+    mkdirSync(stateDir, { recursive: true });
+    writeFileSync(
+      join(stateDir, "run.json"),
+      JSON.stringify({
+        pid: process.pid,
+        services: { web: { pid: process.pid, ready: true } },
+      }),
+    );
+    runtime.supervisorStart.mockResolvedValue([{ name: "api", reason: "kept exiting" }]);
+    const emit = vi.fn();
+    const run = supervisedRun({
+      projectRoot: root,
+      emit,
+      exit: vi.fn() as unknown as (code: number) => never,
+    });
+    await nativeUpStart(run);
+    expect(emit.mock.calls[0]?.[1][0].message).toContain(
+      "Stopping ready services because startup failed: web",
+    );
+    expect(runtime.supervisorStop).toHaveBeenCalledTimes(1);
+  });
+
   it("names each service's log file in quiet mode instead of 'output above' or '<service>'", async () => {
     const root = createTempDir();
     writeServiceLog(root, "api", ["FATAL: DATABASE_URL is not set"]);

@@ -55,8 +55,12 @@ export class McpProbe {
           sessionId: response.headers.get("mcp-session-id"),
         };
       } catch (error) {
-        const cause = (error as { cause?: { code?: string; message?: string } }).cause;
-        lastError = `${error instanceof Error ? error.message : String(error)}${cause?.code ? ` (${cause.code})` : cause?.message ? ` (${cause.message})` : ""}`;
+        const { cause, code } = (error ?? {}) as {
+          code?: string;
+          cause?: { code?: string; message?: string };
+        };
+        const errorCode = cause?.code ?? code;
+        lastError = `${error instanceof Error ? error.message : String(error)}${errorCode ? ` (${errorCode})` : cause?.message ? ` (${cause.message})` : ""}`;
         if (isFinalNetworkError(target, error)) break;
       }
     }

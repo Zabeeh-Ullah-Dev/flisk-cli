@@ -5,7 +5,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { showDemoHelp } from "../../commands/help.js";
 import { ExitSignal } from "../../test-support/cli-exit.js";
+import { parseDemoRootOptions } from "../../utils/demo-args.js";
 import {
   countFiles,
   countLabel,
@@ -15,6 +17,9 @@ import {
   runDemoBootstrap,
   writeLog,
 } from "../demo.js";
+
+vi.mock("node:fs", { spy: true });
+vi.mock("../../commands/help.js", { spy: true });
 
 const mocks = vi.hoisted(() => ({
   staleVersionNotice: vi.fn(async () => null as string | null),
@@ -432,6 +437,59 @@ describe("runDemoBootstrap --reset", () => {
       rootOptions: { keep: false, reset: true, help: false, yes: true, template: "demo" },
       ...overrides,
     });
+
+  function markedNativeDemo(): string {
+    const native = join(home, ".flisk", "flisk-demo-native");
+    const marker = join(native, ".flisk", "demo-native.json");
+    mkdirSync(join(native, ".flisk"), { recursive: true });
+    writeFileSync(marker, "{}\n");
+    mocks.isNativeDemoFolder.mockImplementation(
+      (dir: string) => dir === native && existsSync(marker),
+    );
+    return native;
+  }
+
+  it.each([
+    { args: ["--reset", "--help"] },
+    { args: ["--reset", "--bogus", "--help"] },
+    { args: ["--reset", "junk", "--help"] },
+    { args: ["demo", "--reset", "-h"] },
+  ])("prints demo help before reset for $args", async ({ args }) => {
+    vi.spyOn(process, "stdin", "get").mockReturnValue(
+      Object.create(process.stdin, { isTTY: { value: false } }),
+    );
+    const native = markedNativeDemo();
+    const argv = ["node", "flisk", ...args];
+    vi.mocked(rmSync).mockClear();
+    vi.mocked(showDemoHelp).mockClear();
+
+    expect(
+      await runDemoBootstrap(resetInput({ argv, rootOptions: parseDemoRootOptions(argv) })),
+    ).toBe(0);
+    expect(existsSync(native)).toBe(true);
+    expect(showDemoHelp).toHaveBeenCalledTimes(1);
+    expect(rmSync).not.toHaveBeenCalled();
+    expect(mocks.stopDemoStack).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { args: ["--reset", "--bogus"], error: "unknown option '--bogus'" },
+    { args: ["--reset", "junk"], error: "too many arguments" },
+    { args: ["--reset", "--", "junk"], error: "too many arguments" },
+    { args: ["--reset", "--project"], error: "--project needs a directory" },
+  ])("rejects $args before deleting the demo", async ({ args, error }) => {
+    vi.spyOn(process, "stdin", "get").mockReturnValue(
+      Object.create(process.stdin, { isTTY: { value: false } }),
+    );
+    const native = markedNativeDemo();
+    const argv = ["node", "flisk", ...args];
+
+    expect(
+      await runDemoBootstrap(resetInput({ argv, rootOptions: parseDemoRootOptions(argv) })),
+    ).toBe(1);
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining(error));
+    expect(existsSync(native)).toBe(true);
+  });
 
   it("reports when there is no demo folder and starts nothing", async () => {
     expect(await runDemoBootstrap(resetInput())).toBe(0);

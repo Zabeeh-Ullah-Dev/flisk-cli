@@ -62,7 +62,11 @@ fi
 run=$(gh run list -R flisk-sh/flisk-cli -w release-binaries.yml -s completed -L 30 --json databaseId,displayTitle,conclusion --jq '.[]|select(.conclusion=="success")|.databaseId' 2>/dev/null | while read -r id; do
   if gh run view "$id" -R flisk-sh/flisk-cli --json jobs --jq '.jobs[]|select(.name|test("GitHub Packages"))|.conclusion' 2>/dev/null | grep -q success; then echo "$id"; break; fi
 done)
-if [[ -n "$run" ]]; then ok "GitHub Packages publish job succeeded in the latest release run ($run); set GITHUB_PACKAGES_TOKEN for a per-version check"; else bad "no successful GitHub Packages job found; run publish-existing-npm-to-github-packages.yml -f version=$V"; fi
+if [[ -n "$run" ]]; then
+  ok "GitHub Packages publish job succeeded in the latest release run ($run); set GITHUB_PACKAGES_TOKEN for a per-version check"
+else
+  bad "no successful GitHub Packages job found; for a missing version, see docs/releasing.md#backfill-github-packages"
+fi
 if command -v npm >/dev/null 2>&1 && [[ -n "${GITHUB_PACKAGES_TOKEN:-}" ]]; then
   if env "npm_config_//npm.pkg.github.com/:_authToken=$GITHUB_PACKAGES_TOKEN" npm view "@flisk-sh/flisk@$V" version --registry=https://npm.pkg.github.com 2>/dev/null | grep -q "$V"; then
     ok "npm.pkg.github.com @flisk-sh/flisk@$V"

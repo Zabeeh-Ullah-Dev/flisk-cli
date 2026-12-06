@@ -29,6 +29,20 @@ const basePlan = (over: Partial<NativeServicePlan> = {}): NativeServicePlan => (
 });
 
 describe("plan cluster interface", () => {
+  it("ignores a legacy worker port unless the local worker sets an explicit probe", () => {
+    const root = createTempDir();
+    const mkWorker = (name: string, healthCheckPath?: string) =>
+      makeResource(name, "worker", { command: "node worker.js", port: 6000, healthCheckPath });
+    const result = planNativeRun([mkWorker("jobs"), mkWorker("monitored", "/health")], {}, root);
+    expect(result.errors).toEqual([]);
+    expect(result.services[0]).toMatchObject({
+      port: undefined,
+      url: undefined,
+      healthUrl: undefined,
+    });
+    expect(result.services[1]).toMatchObject({ port: 6000, healthUrl: localUrl(6000, "/health") });
+  });
+
   it("exports the plan surface", () => {
     for (const fn of [
       dependencyWaves,

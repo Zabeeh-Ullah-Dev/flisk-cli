@@ -244,7 +244,7 @@ export function evaluateFliskVersionFloor(
     return {
       status: "malformed",
       message: `.flisk/project.json ${field} ${JSON.stringify(minimum)} is not a version like "1.3.80"`,
-      fix: 'Set minFliskVersion to a MAJOR.MINOR.PATCH string, for example "1.3.80".',
+      fix: `Set ${field} to MAJOR.MINOR.PATCH (for example "1.3.80"), without a prefix, prerelease, or build metadata. Remove the field if there is no minimum.`,
       ...warning,
     };
   }
@@ -292,7 +292,7 @@ export function evaluateFliskVersionPin(
     return {
       status: "malformed",
       message: `.flisk/project.json pinnedFliskVersion ${JSON.stringify(project.pinnedFliskVersion)} is not a version like "1.3.80"`,
-      fix: 'Set pinnedFliskVersion to a MAJOR.MINOR.PATCH string, for example "1.3.80".',
+      fix: 'Set pinnedFliskVersion to MAJOR.MINOR.PATCH (for example "1.3.80"), without a prefix, prerelease, or build metadata.',
     };
   }
 

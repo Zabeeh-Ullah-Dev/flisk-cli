@@ -52,8 +52,10 @@ function run(root: string, args: string[], flags: { json?: boolean; watch?: bool
 
 const sessionsCommand = agentCommand.commands.find((c) => c.name() === "sessions");
 const listCommand = agentCommand.commands.find((c) => c.name() === "list");
+const stdoutTTYDescriptor = Object.getOwnPropertyDescriptor(process.stdout, "isTTY");
 
 beforeEach(() => {
+  Object.defineProperty(process.stdout, "isTTY", { configurable: true, value: false });
   clearDiscoveryCache();
   sessionsCommand?.setOptionValue("json", false);
   sessionsCommand?.setOptionValue("watch", false);
@@ -67,6 +69,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  if (stdoutTTYDescriptor) Object.defineProperty(process.stdout, "isTTY", stdoutTTYDescriptor);
+  else Reflect.deleteProperty(process.stdout, "isTTY");
   vi.mocked(fetchAgent).mockReset();
   vi.mocked(getHostPortPlan).mockReset();
   vi.restoreAllMocks();
@@ -166,6 +170,7 @@ describe("flisk agent sessions in-process", () => {
   });
 
   it("redraws on each refresh, shows a failed refresh, and keeps going", async () => {
+    Object.defineProperty(process.stdout, "isTTY", { configurable: true, value: true });
     vi.mocked(fetchAgent)
       .mockResolvedValueOnce({ kind: "not-running" })
       .mockResolvedValueOnce({ kind: "ok", body: LISTED })
@@ -186,6 +191,45 @@ describe("flisk agent sessions in-process", () => {
     expect(result.stdout).toContain("Refreshing every 2s. Ctrl+C to stop.");
     expect(result.status).toBe(1);
     expect(result.stderr + result.stdout).toContain("interrupted");
+  });
+});
+
+describe("non-interactive agent session watches", () => {
+  it("reports stdout errors other than a closed pipe", async () => {
+    vi.mocked(fetchAgent).mockImplementationOnce(async () => {
+      process.stdout.emit("error", Object.assign(new Error("disk full"), { code: "ENOSPC" }));
+      return { kind: "ok", body: LISTED };
+    });
+    const result = await run(botProject(), ["bot"], { watch: true });
+    expect(result.status).toBe(1);
+    expect(result.stdout + result.stderr).toContain("disk full");
+  });
+
+  it("stops on a failed request without terminal control codes or a retry", async () => {
+    vi.mocked(fetchAgent)
+      .mockResolvedValueOnce({ kind: "not-running" })
+      .mockRejectedValue(new Error("unexpected retry"));
+    const result = await run(botProject(), ["bot"], { watch: true });
+    expect(result.status).toBe(1);
+    expect(fetchAgent).toHaveBeenCalledTimes(1);
+    expect(result.stdout + result.stderr).toContain('Agent "bot" is not responding');
+    expect(result.stdout).not.toContain("\x1b[2J\x1b[H");
+    expect(result.stdout).not.toContain("Refreshing every");
+  });
+
+  it("prints a successful refresh without clearing the pipe", async () => {
+    vi.mocked(fetchAgent)
+      .mockResolvedValueOnce({ kind: "ok", body: LISTED })
+      .mockResolvedValueOnce({ kind: "not-running" });
+    vi.spyOn(globalThis, "setTimeout").mockImplementation(((fn: () => void) => {
+      fn();
+      return 0;
+    }) as never);
+    const result = await run(botProject(), ["bot"], { watch: true });
+    expect(fetchAgent).toHaveBeenCalledTimes(2);
+    expect(result.stdout).toContain("Sessions for bot:");
+    expect(result.stdout).not.toContain("\x1b[2J\x1b[H");
+    expect(result.status).toBe(1);
   });
 });
 

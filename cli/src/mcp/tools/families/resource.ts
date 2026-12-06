@@ -15,7 +15,7 @@ import {
   discoverResourcesWithProblems,
 } from "../../../utils/services.js";
 import { addableToolIds, findTool, toolIds } from "../../../utils/tool-catalog.js";
-import { KEBAB_CASE_REGEX } from "../../../utils/validation.js";
+import { KEBAB_CASE_REGEX, MAX_NAME_LENGTH } from "../../../utils/validation.js";
 import type { McpToolResult } from "../../server.js";
 import { argSpec, flag, guard, mcpArg, option, optionalName, positional } from "../../spec-args.js";
 import { type RunFlisk, toToolResult } from "../run.js";
@@ -260,7 +260,7 @@ export const resourceCreateArgs = argSpec(
       // creatableResourceName's own messages (type check, required, validity) reach the caller.
       as: "raw",
       coerce: (value) => creatableResourceName(value),
-      schema: { pattern: KEBAB_CASE_REGEX.source },
+      schema: { pattern: KEBAB_CASE_REGEX.source, maxLength: MAX_NAME_LENGTH },
       suggestions: ["Pass a kebab-case name, for example orders-api"],
       description:
         "Resource name (kebab-case: lowercase letters, digits and hyphens, for example my-service)",

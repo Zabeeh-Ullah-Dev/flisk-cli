@@ -311,23 +311,25 @@ export function readProjectConfig(projectRoot) {
             "Run `flisk project --yes` to create a fresh one",
         ]);
     }
-    const normalized = normalizeProjectConfig(parsed);
+    return validateProjectConfig(parsed, PROJECT_JSON_DISPLAY);
+}
+/** Normalize a parsed project configuration and identify its source in diagnostics. */
+export function validateProjectConfig(value, displayPath, retry = "'flisk config verify'") {
+    const normalized = normalizeProjectConfig(value);
     if (!normalized.ok) {
         if (normalized.problems.length === 1) {
             const { field, expected, got } = normalized.problem;
-            const name = field ? `${PROJECT_JSON_DISPLAY}.${field}` : PROJECT_JSON_DISPLAY;
+            const name = field ? `${displayPath}.${field}` : displayPath;
             throw new ConfigInvalidError(`${name}: expected ${expected}, got ${describeJsonValue(got)}`, [
-                `Fix ${name}, then run 'flisk config verify'`,
+                `Fix ${name}, then run ${retry}`,
             ]);
         }
         const lines = normalized.problems.map(({ field, expected, got }) => {
-            const name = field ? `${PROJECT_JSON_DISPLAY}.${field}` : PROJECT_JSON_DISPLAY;
+            const name = field ? `${displayPath}.${field}` : displayPath;
             return `  - ${name}: expected ${expected}, got ${describeJsonValue(got)}`;
         });
-        const message = `${PROJECT_JSON_DISPLAY} has ${normalized.problems.length} errors:\n${lines.join("\n")}`;
-        const suggestions = [
-            `Fix the reported fields in ${PROJECT_JSON_DISPLAY}, then run 'flisk config verify'`,
-        ];
+        const message = `${displayPath} has ${normalized.problems.length} errors:\n${lines.join("\n")}`;
+        const suggestions = [`Fix the reported fields in ${displayPath}, then run ${retry}`];
         throw new ConfigInvalidError(message, suggestions);
     }
     return normalized.config;

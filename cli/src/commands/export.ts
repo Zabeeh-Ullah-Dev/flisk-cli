@@ -48,30 +48,71 @@ export function exportInvocation(
   return { ...invocation, pkg };
 }
 
-/** The extra line printed when the exporter exits non-zero, in case the runner could not fetch it at all. */
-export function unavailableHint(
-  pkg: string,
-  exitCode: number,
-  runner: PackageRunner = "npx",
-): string {
-  return `flisk export: ${pkg} exited with code ${exitCode}. If ${runner} could not download it, check your network access (the first run fetches it from npm) or set FLISK_EXPORT_PACKAGE.`;
+function unavailableHint(pkg: string, exitCode: number, runner: PackageRunner): string {
+  return `flisk export: ${runner} could not download or start ${pkg} (exit code ${exitCode}). Check package availability and network access, or set FLISK_EXPORT_PACKAGE.`;
 }
 
-/** Node-level network failures; an "Error:" line with one of these means the download itself failed. */
-const NETWORK_ERROR_PATTERN =
-  /ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|getaddrinfo|fetch failed|network/i;
+const NPM_FETCH_ERROR =
+  /^npm (?:ERR!|error) code (?:E401|E403|E404|ETARGET|ENOTCACHED|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT)$/i;
+const NPM_HTTP_ERROR_CODE = /^npm (?:ERR!|error) code E(429|5\d\d)$/i;
+const NPM_HTTP_FETCH_ERROR = /^npm (?:ERR!|error) (\d{3}) .+? - GET (https?:\/\/\S+)(?: - .*)?$/i;
+const NPM_BIN_ERROR = /^npm (?:ERR!|error) could not determine executable to run$/i;
+const CMD_NPX_ERROR = /^'npx\.cmd' is not recognized as an internal or external command,?$/i;
 
-/** True when the exporter printed its own error or suggestion (an input problem), not a network failure. */
-export function reportsInputError(stderr: string): boolean {
-  // stripVTControlCharacters removes SGR colours and other CSI (e.g. erase-line \u001b[2K), not only "…m".
-  return stripVTControlCharacters(stderr)
+function isPackageRequest(address: string, pkg: string, packageName: string | undefined): boolean {
+  try {
+    const url = new URL(address);
+    if (!packageName) return URL.parse(pkg)?.href === url.href;
+
+    const path = decodeURIComponent(url.pathname).replace(/\/-\/[^/]+\.tgz$/, "");
+    return (
+      path.endsWith(`/${packageName}`) &&
+      (packageName.startsWith("@") || !path.split("/").at(-2)?.startsWith("@"))
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Match package runner diagnostics. A generic error or exit code can come from the exporter itself. */
+function reportsPackageUnavailable(
+  stderr: string,
+  { pkg, windowsVerbatimArguments }: NpxInvocation & { pkg: string },
+  runner: PackageRunner,
+): boolean {
+  const lines = stripVTControlCharacters(stderr)
     .split(/\r?\n/)
-    .some((line) => {
-      const text = line.trimStart();
-      // flisk-export refusals print "Error: …" then one or more "-> …" suggestion lines.
-      if (/^->\s/.test(text)) return true;
-      return /^error:/i.test(text) && !NETWORK_ERROR_PATTERN.test(text);
+    .map((line) => line.trim());
+  const packageName = /^((?:@[\w.-]+\/)?[\w.-]+)(?:@.+)?$/.exec(pkg)?.[1];
+  if (runner === "bunx") {
+    return (
+      lines.includes(`error: ${pkg} failed to resolve`) ||
+      lines.includes(
+        `error: could not determine executable to run for package ${packageName ?? pkg}`,
+      )
+    );
+  }
+
+  return lines.some((line) => {
+    if (
+      NPM_FETCH_ERROR.test(line) ||
+      NPM_BIN_ERROR.test(line) ||
+      (windowsVerbatimArguments && CMD_NPX_ERROR.test(line))
+    ) {
+      return true;
+    }
+    const status = NPM_HTTP_ERROR_CODE.exec(line)?.[1];
+    if (!status) return false;
+    return lines.some((entry) => {
+      const request = NPM_HTTP_FETCH_ERROR.exec(entry);
+      const address = request?.[2];
+      return (
+        address !== undefined &&
+        request?.[1] === status &&
+        isPackageRequest(address, pkg, packageName)
+      );
     });
+  });
 }
 
 /** Runs flisk-export with the caller's terminal and resolves to its exit code. */
@@ -79,8 +120,12 @@ export function runExport(
   args: string[],
   spawnFn: SpawnFn = spawn,
   env: NodeJS.ProcessEnv = process.env,
+  runtime: PackageRunnerRuntime = {},
 ): Promise<number> {
-  const invocation = exportInvocation(args, env);
+  const pathEnv = runtime.pathEnv ?? env.PATH ?? env.Path;
+  const platform = runtime.platform ?? process.platform;
+  const invocation = exportInvocation(args, env, platform, { ...runtime, pathEnv });
+  const runner = findPackageRunner(pathEnv, platform);
   return new Promise((resolve) => {
     let spawnFailed = false;
     let stderr = "";
@@ -92,8 +137,7 @@ export function runExport(
       // A pipe is not a TTY, so ask colour-aware tools to keep their colour on stderr.
       ...(process.stderr.isTTY ? { env: { ...process.env, FORCE_COLOR: "1" } } : {}),
     });
-    // Stderr is piped so we can tell an input error from a failed download, and still shown live. The whole text is
-    // kept so a line split across chunks is still seen whole.
+    // Relay stderr live while keeping diagnostics that may be split across chunks.
     child.stderr?.on("data", (chunk: Buffer | string) => {
       stderr += typeof chunk === "string" ? chunk : stderrDecoder.write(chunk);
       process.stderr.write(chunk);
@@ -107,10 +151,8 @@ export function runExport(
       if (spawnFailed) return;
       stderr += stderrDecoder.end();
       const exitCode = code ?? 1;
-      if (exitCode !== 0 && !reportsInputError(stderr)) {
-        console.error(
-          unavailableHint(invocation.pkg, exitCode, findPackageRunner(env.PATH ?? env.Path)),
-        );
+      if (exitCode !== 0 && reportsPackageUnavailable(stderr, invocation, runner)) {
+        console.error(unavailableHint(invocation.pkg, exitCode, runner));
       }
       resolve(exitCode);
     });
@@ -182,6 +224,10 @@ export const exportCommand = new Command("export")
   .option("--dry-run", "Print the file and write nothing", false)
   .option("-V, --version", "Print the flisk version")
   .allowUnknownOption()
+  .addHelpText(
+    "after",
+    "\nExamples:\n  flisk export render\n  flisk export wrangler --resource api --dry-run\n  flisk export compose --out ./out",
+  )
   .action(async (args: string[], options: { dryRun?: boolean; version?: boolean }) => {
     if (options.version) {
       console.log(pkg.version);
