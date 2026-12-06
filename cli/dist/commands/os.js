@@ -29,6 +29,11 @@ export const osCommand = new Command("os")
 Runs the \`${FLISKOS_COMMAND}\` command when it is on PATH, otherwise opens ${FLISKOS_APP}.app (macOS). Flisk never
 installs it: ${FLISKOS_PACKAGE} (npm install --global ${FLISKOS_PACKAGE}) or ${FLISKOS_REPOSITORY}.
 ${FLISKOS_APP}.app takes none of the options. For a terminal dashboard of the running stack use \`flisk ui\`.
+
+Examples:
+  flisk os
+  flisk os --project ./my-app
+  flisk os --no-open --json
 `)
     .action(async (options, command) => {
     // The root program also defines `--project` (the one-command template flow), and Commander gives a root option to
