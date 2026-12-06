@@ -1683,7 +1683,7 @@ export const COMMAND_SPECS = [
         arguments: [],
         helpTexts: {
             after: [
-                "\nRuns the `fliskos` command when it is on PATH, otherwise opens FliskOS.app (macOS). Flisk never\ninstalls it: @flisk-sh/fliskos (npm install --global @flisk-sh/fliskos) or https://github.com/flisk-sh/fliskos.\nFliskOS.app takes none of the options. For a terminal dashboard of the running stack use `flisk ui`.\n",
+                "\nRuns the `fliskos` command when it is on PATH, otherwise opens FliskOS.app (macOS). Flisk never\ninstalls it: @flisk-sh/fliskos (npm install --global @flisk-sh/fliskos) or https://github.com/flisk-sh/fliskos.\nFliskOS.app takes none of the options. For a terminal dashboard of the running stack use `flisk ui`.\n\nExamples:\n  flisk os\n  flisk os --project ./my-app\n  flisk os --no-open --json\n",
             ],
         },
         subcommands: [],
