@@ -978,6 +978,7 @@ export function createResourceTestTsconfig(hasOwnTsconfig = false): ResourceTsco
  * defaults to tabs and double quotes, so the scaffold failed its own check. The formatter is off (the generated JSON and
  * templates are not in Biome's style) and two style rules are off because the placeholders use them on purpose:
  * `let allReady` is reassigned once you add a dependency check, and the startup logs concatenate the port.
+ * Backends do not get those carve-outs: their templates use `const` and template literals (#153).
  */
 export const RESOURCE_BIOME_CONFIG = {
   root: true,
@@ -986,6 +987,19 @@ export const RESOURCE_BIOME_CONFIG = {
   linter: {
     enabled: true,
     rules: { preset: "recommended", style: { useConst: "off", useTemplate: "off" } },
+  },
+};
+
+/**
+ * The Biome config written next to a scaffolded backend. It is the shared config with the `useConst` and
+ * `useTemplate` carve-outs removed, so a backend scaffold is linted under the recommended rules, and with
+ * `dist/` excluded, so the `tsc` output of `bun run build` is never linted (#153).
+ */
+export const BACKEND_BIOME_CONFIG = {
+  ...RESOURCE_BIOME_CONFIG,
+  linter: {
+    enabled: true,
+    rules: { preset: "recommended" },
   },
 };
 
@@ -2791,7 +2805,12 @@ This file contains the resource configuration for Flisk.
         {
           type: "json",
           filename: "biome.json",
-          content: resourceType === "frontend" ? FRONTEND_BIOME_CONFIG : RESOURCE_BIOME_CONFIG,
+          content:
+            resourceType === "frontend"
+              ? FRONTEND_BIOME_CONFIG
+              : resourceType === "backend"
+                ? BACKEND_BIOME_CONFIG
+                : RESOURCE_BIOME_CONFIG,
           description: "Generating biome.json",
           emoji: "🧹",
         },
