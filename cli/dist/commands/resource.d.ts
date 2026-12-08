@@ -221,6 +221,7 @@ export declare function createResourceTestTsconfig(hasOwnTsconfig?: boolean): Re
  * defaults to tabs and double quotes, so the scaffold failed its own check. The formatter is off (the generated JSON and
  * templates are not in Biome's style) and two style rules are off because the placeholders use them on purpose:
  * `let allReady` is reassigned once you add a dependency check, and the startup logs concatenate the port.
+ * Backends do not get those carve-outs: their templates use `const` and template literals (#153).
  */
 export declare const RESOURCE_BIOME_CONFIG: {
     root: boolean;
@@ -238,6 +239,26 @@ export declare const RESOURCE_BIOME_CONFIG: {
                 useConst: string;
                 useTemplate: string;
             };
+        };
+    };
+};
+/**
+ * The Biome config written next to a scaffolded backend. It is the shared config with the `useConst` and
+ * `useTemplate` carve-outs removed, so a backend scaffold is linted under the recommended rules, and with
+ * `dist/` excluded, so the `tsc` output of `bun run build` is never linted (#153).
+ */
+export declare const BACKEND_BIOME_CONFIG: {
+    root: boolean;
+    files: {
+        includes: string[];
+    };
+    formatter: {
+        enabled: boolean;
+    };
+    linter: {
+        enabled: boolean;
+        rules: {
+            preset: string;
         };
     };
 };
