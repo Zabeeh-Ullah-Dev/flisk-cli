@@ -78,13 +78,16 @@ const sha = (path: string) => createHash("sha256").update(readFileSync(path)).di
 // Re-captured for #5420: the package gains a no-emit typecheck script, tsconfig.json extends the shared strict
 // base, and tsconfig.test.json is added. Re-captured for #5480: the service package is scoped to the project name
 // (`@shop/orders-api` in this pinned project) instead of the literal `@project/orders-api`.
+// Re-captured for #153: the Bun `src/index.ts` uses template literals and `const allReady`, and the
+// backend `biome.json` drops the `useConst`/`useTemplate` carve-outs, so the scaffold passes its own
+// `biome check .` under the recommended rules. Those are the only two files that differ.
 const BUN_BASELINE: Record<string, string> = {
   ".gitignore": "28b3d7404a364c3fd521f1ba30bce6fe78e22ec2a03daa817bf7731bbb775a91",
   Dockerfile: "ab9eccc0e49b03ed292bcffeb84e59dcc1a35d7e54170a489242df549fa7d11e",
-  "biome.json": "49f75f284296d80603d191159f2d7139536cf21ced7c22e1eb67b54a177995a1",
+  "biome.json": "4335f55931fc6b92ce8116f6e3ce43d0d2ceea4c1f0bc57dd778bb56ca0ebb20",
   "package.json": "6d3a7cae60bbe47ef5a1ffe96fba263732f5763a8029ae89b15591884de4312c",
   "service.json": "550245dee287700a34fabbe6b5adc0620d19ec9d6ac767e9b869075cc4900357",
-  "src/index.ts": "8e92eeeb5f62315b2a3753963f71d948ac8b39dc31696177b5cbd7ac995536f9",
+  "src/index.ts": "ec79022700156a478c68f1a497bb16c2dbf44c816b3c41bdbc717cf564cb2879",
   "tests/orders-api.test.ts": "33c79ff360251f3795409dee54ee846dd5badb5eedb3fe92628b6dcf182be862",
   "tsconfig.json": "79a89a4a6fc050ca36cf5c1cc6127dac3de41b19a9072a4f1a349cf724ccd2b6",
   "tsconfig.test.json": "d60cb0d6c69cb8ceb89265572cb613dbedf3bbbae3dff27097ca30915d9524c9",
@@ -353,7 +356,10 @@ describe("flisk resource --language", () => {
     const biome = JSON.parse(readFileSync(join(dir("lint-api"), "biome.json"), "utf-8"));
     expect(biome.root).toBe(true);
     expect(biome.formatter.enabled).toBe(false);
-    expect(biome.linter.rules.style).toMatchObject({ useConst: "off", useTemplate: "off" });
+    // Backends are linted under the recommended rules with no carve-outs, and the tsc
+    // output is excluded, so `bun run lint` passes before and after `bun run build` (#153).
+    expect(biome.linter.rules).toEqual({ preset: "recommended" });
+    expect(biome.files.includes).toContain("!**/dist");
     const pkg = JSON.parse(readFileSync(join(dir("lint-api"), "package.json"), "utf-8"));
     expect(pkg.scripts.lint).toBe("biome check .");
   });
