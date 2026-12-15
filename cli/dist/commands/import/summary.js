@@ -702,13 +702,141 @@ const PRESERVED_PLACEHOLDER_FIELDS = new Set(["ports", "volumes", "extra_hosts"]
 function maskEscapedDollars(line) {
     return line.replace(/\$\$/g, "\0\0");
 }
+/** True when a quote at `index` opens a quoted scalar rather than sitting inside a plain one. */
+function isFlowQuoteStart(text, index) {
+    for (let i = index - 1; i >= 0; i--) {
+        const char = text[i];
+        if (char === " " || char === "\t" || char === "\n")
+            continue;
+        return char === ":" || char === "[" || char === "{" || char === ",";
+    }
+    return true;
+}
+/** The entries of a YAML flow mapping body, split on top-level commas outside quotes. */
+function splitFlowEntries(body) {
+    const entries = [];
+    let start = 0;
+    let depth = 0;
+    let quote = "";
+    for (let i = 0; i < body.length; i++) {
+        const char = body[i];
+        if (quote) {
+            if (quote === '"' && char === "\\")
+                i++;
+            else if (char === quote && quote === "'" && body[i + 1] === "'")
+                i++;
+            else if (char === quote)
+                quote = "";
+            continue;
+        }
+        if ((char === '"' || char === "'") && isFlowQuoteStart(body, i))
+            quote = char;
+        else if (char === "{" || char === "[")
+            depth++;
+        else if (char === "}" || char === "]")
+            depth--;
+        else if (char === "," && depth === 0) {
+            entries.push(body.slice(start, i));
+            start = i + 1;
+        }
+    }
+    entries.push(body.slice(start));
+    return entries.map((entry) => entry.trim()).filter(Boolean);
+}
+/** The key/value pairs of a YAML flow mapping body (`{image: nginx:$TAG, hostname: web}`). */
+function flowEntries(body) {
+    const entries = [];
+    for (const entry of splitFlowEntries(body)) {
+        let depth = 0;
+        let quote = "";
+        for (let i = 0; i < entry.length; i++) {
+            const char = entry[i];
+            if (quote) {
+                if (quote === '"' && char === "\\")
+                    i++;
+                else if (char === quote && quote === "'" && entry[i + 1] === "'")
+                    i++;
+                else if (char === quote)
+                    quote = "";
+                continue;
+            }
+            if ((char === '"' || char === "'") && isFlowQuoteStart(entry, i))
+                quote = char;
+            else if (char === "{" || char === "[")
+                depth++;
+            else if (char === "}" || char === "]")
+                depth--;
+            else if (char === ":" && depth === 0) {
+                // The key separator is followed by a space or a flow indicator; a colon inside a
+                // plain scalar such as `nginx:$TAG` is part of the value.
+                const next = entry[i + 1] ?? "";
+                if (!" \t\n,}]".includes(next) &&
+                    next !== "{" &&
+                    next !== "[" &&
+                    next !== '"' &&
+                    next !== "'") {
+                    continue;
+                }
+                const rawKey = entry
+                    .slice(0, i)
+                    .trim()
+                    .replace(/^\?\s+/, "");
+                const key = unquoteYamlValue(rawKey);
+                if (key)
+                    entries.push({ key, value: entry.slice(i + 1).trim() });
+                break;
+            }
+        }
+    }
+    return entries;
+}
+/**
+ * The body of a YAML flow mapping value (`{image: nginx:$TAG}`), or null when the value is not
+ * a complete flow mapping on the text given. A leading anchor or tag is allowed.
+ */
+function flowMappingBody(value) {
+    const text = value.trim().replace(/^(&[^\s{]+|!!?[A-Za-z]+)\s+(?=\{)/, "");
+    if (!text.startsWith("{"))
+        return null;
+    let depth = 0;
+    let quote = "";
+    for (let i = 0; i < text.length; i++) {
+        const char = text[i];
+        if (quote) {
+            if (quote === '"' && char === "\\")
+                i++;
+            else if (char === quote && quote === "'" && text[i + 1] === "'")
+                i++;
+            else if (char === quote)
+                quote = "";
+            continue;
+        }
+        if ((char === '"' || char === "'") && isFlowQuoteStart(text, i))
+            quote = char;
+        else if (char === "{")
+            depth++;
+        else if (char === "}") {
+            depth--;
+            if (depth === 0)
+                return text.slice(1, i);
+        }
+    }
+    return null;
+}
+/** True when a value opens a flow mapping that a later line closes. */
+function isIncompleteFlowMapping(value) {
+    const text = value.trim().replace(/^(&[^\s{]+|!!?[A-Za-z]+)\s+(?=\{)/, "");
+    return text.startsWith("{") && flowMappingBody(text) === null;
+}
 /**
  * Finds Compose interpolation the importer does not resolve. Inside `environment:` a
  * `${VAR:-default}` fallback is dropped and a bare `$VAR` read is approximated (#640),
  * while a plain `${VAR}` becomes a `.env` reference. Outside `environment:` (for example
  * `image: nginx:${TAG:-latest}`) the placeholder is written into the imported project as
  * written and never read from `.env`, so each one is a dropped finding naming the service
- * and field (#589). Fields that preserve placeholders for runtime resolution are skipped.
+ * and field (#589). A service or field written as an inline flow mapping
+ * (`web: {image: nginx:$TAG}`) is scanned like the block form. Fields that preserve
+ * placeholders for runtime resolution are skipped.
  */
 export function envInterpolationFindings(dir, files, readFile = (path) => existsSync(path) ? readFileSync(path, "utf-8") : null) {
     const dropped = [];
@@ -741,10 +869,59 @@ export function envInterpolationFindings(dir, files, readFile = (path) => exists
             add(dropped, `${field} in ${service} uses ${placeholder}, which flisk import does not resolve from .env; check service.json and replace the placeholder with a literal value`);
         }
     };
+    const scanFlowMapping = (body, service, prefix) => {
+        for (const entry of flowEntries(body)) {
+            const field = prefix ? `${prefix}.${entry.key}` : entry.key;
+            if (!prefix && PRESERVED_PLACEHOLDER_FIELDS.has(entry.key))
+                continue;
+            if (field === "build.args")
+                continue;
+            if (!prefix && entry.key === "environment") {
+                scanEnvironmentLine(entry.value, service);
+                continue;
+            }
+            if (entry.key.includes("$"))
+                scanFieldLine(entry.key, service, field);
+            const nested = flowMappingBody(entry.value);
+            if (nested !== null)
+                scanFlowMapping(nested, service, field);
+            else
+                scanFieldLine(entry.value, service, field);
+        }
+    };
+    const scanServicesFlowMapping = (body) => {
+        for (const entry of flowEntries(body)) {
+            const nested = flowMappingBody(entry.value);
+            if (nested !== null)
+                scanFlowMapping(nested, entry.key, "");
+        }
+    };
     for (const file of files) {
         const text = readFile(join(dir, file));
         if (!text)
             continue;
+        // Held in an object so the startFlow closure assignment is visible to the line loop.
+        const flowState = { pending: null };
+        const processFlow = (kind, service, prefix, value) => {
+            // An unterminated mapping at end of file is scanned as written rather than skipped.
+            const open = value.indexOf("{");
+            const body = flowMappingBody(value) ?? (open >= 0 ? value.slice(open + 1) : value);
+            if (kind === "services")
+                scanServicesFlowMapping(body);
+            else
+                scanFlowMapping(body, service, prefix);
+        };
+        const startFlow = (kind, service, prefix, value) => {
+            if (flowMappingBody(value) !== null) {
+                processFlow(kind, service, prefix, value);
+                return true;
+            }
+            if (isIncompleteFlowMapping(value)) {
+                flowState.pending = { kind, service, prefix, text: value };
+                return true;
+            }
+            return false;
+        };
         let inServices = false;
         let serviceIndent = -1;
         let fieldIndent = -1;
@@ -757,6 +934,15 @@ export function envInterpolationFindings(dir, files, readFile = (path) => exists
             if (!line.trim())
                 continue;
             const indent = line.length - line.trimStart().length;
+            if (flowState.pending) {
+                flowState.pending.text += `\n${line.trim()}`;
+                if (flowMappingBody(flowState.pending.text) !== null) {
+                    const pending = flowState.pending;
+                    flowState.pending = null;
+                    processFlow(pending.kind, pending.service, pending.prefix, pending.text);
+                }
+                continue;
+            }
             if (indent === 0) {
                 inServices = SERVICES_KEY.test(line);
                 serviceIndent = -1;
@@ -765,6 +951,11 @@ export function envInterpolationFindings(dir, files, readFile = (path) => exists
                 skipIndent = -1;
                 service = "";
                 keyStack = [];
+                if (inServices) {
+                    const value = line.slice(line.indexOf(":") + 1).trim();
+                    if (value)
+                        startFlow("services", "", "", value);
+                }
                 continue;
             }
             if (!inServices)
@@ -778,6 +969,9 @@ export function envInterpolationFindings(dir, files, readFile = (path) => exists
                 envIndent = -1;
                 skipIndent = -1;
                 keyStack = [];
+                const value = line.slice(line.indexOf(":") + 1).trim();
+                if (service && value)
+                    startFlow("service", service, "", value);
                 continue;
             }
             if (!service)
@@ -815,7 +1009,16 @@ export function envInterpolationFindings(dir, files, readFile = (path) => exists
                     skipIndent = indent;
                 continue;
             }
+            if (key.includes("$"))
+                scanFieldLine(key, service, field || "a field");
+            if (inlineValue && startFlow("field", service, field, inlineValue))
+                continue;
             scanFieldLine(line, service, field || "a field");
+        }
+        if (flowState.pending) {
+            const pending = flowState.pending;
+            processFlow(pending.kind, pending.service, pending.prefix, pending.text);
+            flowState.pending = null;
         }
     }
     return { dropped, approximated };
