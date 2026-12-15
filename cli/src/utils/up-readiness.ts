@@ -24,7 +24,9 @@ export {
 } from "./up-readiness/format.js";
 export {
   DEFAULT_FAILURE_GRACE_MS,
+  DEFAULT_READY_TIMEOUT_MS,
   failureGraceFromEnv,
+  readyTimeoutFromEnv,
   trackFailingSince,
   withinFailureGrace,
 } from "./up-readiness/grace.js";

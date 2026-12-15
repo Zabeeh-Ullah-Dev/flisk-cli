@@ -13,3 +13,10 @@ export declare function withinFailureGrace(result: ReadinessResult, failingSince
 export declare function trackFailingSince(failingSince: Map<string, number>, failures: ReadinessResult["failures"], now: number): void;
 /** FLISK_UP_FAILURE_GRACE_MS when it is a finite, non-negative number; otherwise the default. */
 export declare function failureGraceFromEnv(value: string | undefined): number;
+/** How long `flisk up` waits for readiness without progress: 15 minutes. */
+export declare const DEFAULT_READY_TIMEOUT_MS = 900000;
+/**
+ * FLISK_UP_READY_TIMEOUT_MS when it is a finite, positive number of milliseconds; otherwise the default. `15m` would
+ * otherwise be NaN (a wait that never ends) and an empty value 0 (a timeout on the first poll).
+ */
+export declare function readyTimeoutFromEnv(value: string | undefined): number;
