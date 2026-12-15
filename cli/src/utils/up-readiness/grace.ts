@@ -51,3 +51,15 @@ export function failureGraceFromEnv(value: string | undefined): number {
   const parsed = value === undefined || value.trim() === "" ? Number.NaN : Number(value);
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : DEFAULT_FAILURE_GRACE_MS;
 }
+
+/** How long `flisk up` waits for readiness without progress: 15 minutes. */
+export const DEFAULT_READY_TIMEOUT_MS = 900_000;
+
+/**
+ * FLISK_UP_READY_TIMEOUT_MS when it is a finite, positive number of milliseconds; otherwise the default. `15m` would
+ * otherwise be NaN (a wait that never ends) and an empty value 0 (a timeout on the first poll).
+ */
+export function readyTimeoutFromEnv(value: string | undefined): number {
+  const parsed = value === undefined || value.trim() === "" ? Number.NaN : Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_READY_TIMEOUT_MS;
+}

@@ -62,6 +62,31 @@ describe("FileTree", () => {
     expect(output).toContain("service.json");
     expect(output).toContain("512 B");
   });
+
+  it("renders a 0-byte file with (0 B) instead of crashing Ink", () => {
+    const emptyFileNodes: FileNode[] = [
+      {
+        name: "empty.env",
+        path: "empty.env",
+        type: "file",
+        fileType: "config",
+        size: 0,
+      },
+      {
+        name: "Tiltfile",
+        path: "Tiltfile",
+        type: "file",
+        fileType: "tilt",
+      },
+    ];
+
+    const output = renderToString(<FileTree nodes={emptyFileNodes} />);
+
+    expect(output).toContain("empty.env");
+    expect(output).toContain("(0 B)");
+    expect(output).toContain("Tiltfile");
+    expect(output).not.toMatch(/Tiltfile\s+\(/);
+  });
 });
 
 describe("expandMarker", () => {

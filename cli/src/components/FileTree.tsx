@@ -82,7 +82,7 @@ export const FileTree: React.FC<FileTreeProps> = ({ nodes, onSelect, selectedPat
         >
           {indent} {icon} {node.name}
         </Text>
-        {node.size && (
+        {node.size !== undefined && (
           <Text color={theme.muted} dimColor={theme.dimMuted} bold={theme.boldMuted}>
             {" "}
             ({formatBytes(node.size)})
