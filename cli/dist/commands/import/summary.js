@@ -22,7 +22,7 @@ const FEATURE_ANCHORS = [
     [/^build\.target /, "cov-build-target"],
     [/^build\.args /, "cov-build-args"],
     [
-        /env interpolation default for |reads bare \$.* from the project \.env/,
+        /env interpolation default for |reads bare \$.* from the project \.env|which flisk import does not resolve from \.env/,
         "cov-env-interpolation",
     ],
     [/build\.cache_from/, "cov-build-cache-from"],
@@ -691,10 +691,24 @@ export function buildTargetAndArgsFindings(dir, files, readFile = (path) => exis
 }
 const ENVIRONMENT_FIELD = /^\s*environment\s*:\s*(.*)$/;
 const ENV_DEFAULT_VAR = /\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-|-|:\?|\?)[^}]*\}/g;
+const BRACED_VAR = /\$\{[A-Za-z_][A-Za-z0-9_]*[^}]*\}/g;
 const BARE_ENV_VAR = /(^|[^$])\$([A-Za-z_][A-Za-z0-9_]*)/g;
+// Fields whose placeholders Flisk keeps on purpose and resolves when the project runs:
+// `ports` publish strings, volume sources and `extra_hosts` addresses read the project
+// `.env` at runtime, and `build.args` values are interpolated by the build engine. Every
+// other service field keeps the placeholder as written (#589).
+const PRESERVED_PLACEHOLDER_FIELDS = new Set(["ports", "volumes", "extra_hosts"]);
+/** A Compose line with `$$` escapes masked, so only real interpolation is matched. */
+function maskEscapedDollars(line) {
+    return line.replace(/\$\$/g, "\0\0");
+}
 /**
- * Finds `${VAR:-default}` fallbacks (whose default is dropped) and bare `$VAR` references
- * (which the importer's `.env` note omits) inside Compose `environment:` blocks (#640).
+ * Finds Compose interpolation the importer does not resolve. Inside `environment:` a
+ * `${VAR:-default}` fallback is dropped and a bare `$VAR` read is approximated (#640),
+ * while a plain `${VAR}` becomes a `.env` reference. Outside `environment:` (for example
+ * `image: nginx:${TAG:-latest}`) the placeholder is written into the imported project as
+ * written and never read from `.env`, so each one is a dropped finding naming the service
+ * and field (#589). Fields that preserve placeholders for runtime resolution are skipped.
  */
 export function envInterpolationFindings(dir, files, readFile = (path) => existsSync(path) ? readFileSync(path, "utf-8") : null) {
     const dropped = [];
@@ -706,6 +720,27 @@ export function envInterpolationFindings(dir, files, readFile = (path) => exists
         seen.add(label);
         bucket.push({ label, anchor: "cov-env-interpolation" });
     };
+    const scanEnvironmentLine = (line, service) => {
+        const masked = maskEscapedDollars(line);
+        for (const match of masked.matchAll(ENV_DEFAULT_VAR)) {
+            add(dropped, `env interpolation default for ${match[1]} in ${service} is not carried over; ${match[1]} reads from .env without a fallback (optional/with-default)`);
+        }
+        for (const match of masked.matchAll(BARE_ENV_VAR)) {
+            add(approximated, `env in ${service} reads bare $${match[2]} from the project .env; add ${match[2]} there`);
+        }
+    };
+    const scanFieldLine = (line, service, field) => {
+        const masked = maskEscapedDollars(line);
+        const placeholders = [...masked.matchAll(BRACED_VAR)].map((match) => match[0]);
+        // A bare $VAR inside a ${...} default is part of that placeholder, not a second one.
+        const withoutBraced = masked.replace(BRACED_VAR, (match) => " ".repeat(match.length));
+        for (const match of withoutBraced.matchAll(BARE_ENV_VAR)) {
+            placeholders.push(`$${match[2]}`);
+        }
+        for (const placeholder of placeholders) {
+            add(dropped, `${field} in ${service} uses ${placeholder}, which flisk import does not resolve from .env; check service.json and replace the placeholder with a literal value`);
+        }
+    };
     for (const file of files) {
         const text = readFile(join(dir, file));
         if (!text)
@@ -714,7 +749,9 @@ export function envInterpolationFindings(dir, files, readFile = (path) => exists
         let serviceIndent = -1;
         let fieldIndent = -1;
         let envIndent = -1;
+        let skipIndent = -1;
         let service = "";
+        let keyStack = [];
         for (const rawLine of text.split("\n")) {
             const line = stripYamlComment(rawLine).trimEnd();
             if (!line.trim())
@@ -725,7 +762,9 @@ export function envInterpolationFindings(dir, files, readFile = (path) => exists
                 serviceIndent = -1;
                 fieldIndent = -1;
                 envIndent = -1;
+                skipIndent = -1;
                 service = "";
+                keyStack = [];
                 continue;
             }
             if (!inServices)
@@ -737,25 +776,46 @@ export function envInterpolationFindings(dir, files, readFile = (path) => exists
                 service = key ? (key[1] ?? key[2] ?? key[3] ?? "") : "";
                 fieldIndent = -1;
                 envIndent = -1;
+                skipIndent = -1;
+                keyStack = [];
                 continue;
             }
             if (!service)
                 continue;
             if (fieldIndent === -1)
                 fieldIndent = indent;
-            if (indent === fieldIndent) {
-                envIndent =
-                    ENVIRONMENT_FIELD.test(line) && !ENVIRONMENT_FIELD.exec(line)?.[1]?.trim() ? indent : -1;
+            const keyMatch = SERVICE_KEY.exec(line);
+            const key = keyMatch ? (keyMatch[1] ?? keyMatch[2] ?? keyMatch[3] ?? "") : "";
+            while (keyStack.length > 0 && keyStack[keyStack.length - 1].indent >= indent) {
+                keyStack.pop();
+            }
+            if (key)
+                keyStack.push({ indent, key });
+            const field = keyStack.map((entry) => entry.key).join(".");
+            if (envIndent >= 0 && indent > envIndent) {
+                scanEnvironmentLine(line, service);
                 continue;
             }
-            if (envIndent < 0 || indent <= envIndent)
+            envIndent = -1;
+            if (skipIndent >= 0 && indent > skipIndent)
                 continue;
-            for (const match of line.matchAll(ENV_DEFAULT_VAR)) {
-                add(dropped, `env interpolation default for ${match[1]} in ${service} is not carried over; ${match[1]} reads from .env without a fallback (optional/with-default)`);
+            skipIndent = -1;
+            if (indent === fieldIndent && key === "environment") {
+                const inline = ENVIRONMENT_FIELD.exec(line)?.[1]?.trim();
+                if (inline)
+                    scanEnvironmentLine(line, service);
+                else
+                    envIndent = indent;
+                continue;
             }
-            for (const match of line.matchAll(BARE_ENV_VAR)) {
-                add(approximated, `env in ${service} reads bare $${match[2]} from the project .env; add ${match[2]} there`);
+            const inlineValue = key ? line.slice(line.indexOf(":") + 1).trim() : "";
+            if ((indent === fieldIndent && PRESERVED_PLACEHOLDER_FIELDS.has(key)) ||
+                field === "build.args") {
+                if (!inlineValue)
+                    skipIndent = indent;
+                continue;
             }
+            scanFieldLine(line, service, field || "a field");
         }
     }
     return { dropped, approximated };
