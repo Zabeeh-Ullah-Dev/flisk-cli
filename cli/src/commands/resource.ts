@@ -13,7 +13,9 @@ import {
 } from "../agent-runtimes/registry.js";
 import type { BackendFrameworkInventoryEntry } from "../backend-frameworks/registry.js";
 import {
+  backendFrameworkAliasLanguage,
   DEFAULT_BACKEND_FRAMEWORK,
+  listBackendFrameworkAliases,
   listBackendFrameworks,
   resolveBackendFramework,
 } from "../backend-frameworks/registry.js";
@@ -618,11 +620,27 @@ export function createServiceJson(
   agent?: AgentConfig,
   basePath?: string,
 ) {
-  const framework = resolveFrontendFramework(type, frameworkId);
+  // A framework alias (`fastapi`) persists as its language, with no framework of its own, so the
+  // manifest is the one `--language python` writes (#548).
+  const aliasLanguage = type === "backend" ? backendFrameworkAliasLanguage(frameworkId) : undefined;
+  if (aliasLanguage && languageId && languageId.trim().toLowerCase() !== aliasLanguage) {
+    // Throws the alias conflict, naming the language the alias runs on.
+    resolveBackendFramework(type, frameworkId, resolveBackendLanguage(type, languageId));
+  }
+  const effectiveFrameworkId = aliasLanguage ? undefined : frameworkId;
+  const effectiveLanguageId = aliasLanguage ?? languageId;
+  const framework = resolveFrontendFramework(type, effectiveFrameworkId);
   // Only an explicit selection is persisted: a missing `language` has always meant Bun.
-  const language = languageId === undefined ? undefined : resolveBackendLanguage(type, languageId);
+  const language =
+    effectiveLanguageId === undefined
+      ? undefined
+      : resolveBackendLanguage(type, effectiveLanguageId);
   // Likewise a missing backend `framework` has always meant Hono.
-  const backendFramework = resolveBackendFramework(type, frameworkId, language);
+  const backendFramework = resolveBackendFramework(
+    type,
+    aliasLanguage ? frameworkId : effectiveFrameworkId,
+    language,
+  );
   const typeSpecific = TYPE_SPECIFIC[type];
 
   const base = JSON.parse(JSON.stringify(BASE_TEMPLATE));
@@ -1203,7 +1221,9 @@ export function parseExistingServiceJson(
  * language can scaffold are options: the rest would carry a command that builds a Bun service instead (#269).
  */
 function backendInventory(language: string | undefined): BackendFrameworkInventoryEntry[] {
-  const all = listBackendFrameworks(language);
+  // The alias rows (`fastapi`) sit beside the registered providers: the flag accepts them, so
+  // the listing names them (#548).
+  const all = [...listBackendFrameworks(language), ...listBackendFrameworkAliases(language)];
   return language === undefined ? all : all.filter((framework) => framework.compatible);
 }
 
@@ -1243,8 +1263,10 @@ function printFrameworkInventory(
   for (const f of frameworks) {
     // The compatibility cell names the language it is judged against, so it is never a bare
     // "compatible" that could be read against a different language.
+    // An alias row is compatible with its own language even when the listing names none, so the
+    // cell names the language the row scaffolds rather than the default it was judged against.
     const compatibility = f.compatible
-      ? `compatible with ${listing.language}`
+      ? `compatible with ${listing.language && f.languages.includes(listing.language) ? listing.language : f.languages.join(", ")}`
       : `incompatible with --language ${listing.language}`;
     console.log(`${f.id}\t${f.label}\t${f.languages.join(", ")}\t${compatibility}\t${f.command}`);
   }
@@ -1488,7 +1510,7 @@ export const resourceCommand = addProjectOption(
   )
   .option(
     "--framework <id>",
-    "Framework: frontend react (default), vue, svelte, preact, lit, solid, qwik, vanilla, tanstack-router, next; backend hono (default), express, elysia, fastify, nestjs, koa, h3 (list them with --frameworks); database postgres (default, the shared Flisk Postgres), redis, qdrant, mlflow, mysql, mongodb, clickhouse; queue nats (default), rabbitmq; storage minio (default); mail mailpit (default); payment stripe-mock (default)",
+    "Framework: frontend react (default), vue, svelte, preact, lit, solid, qwik, vanilla, tanstack-router, next; backend hono (default), express, elysia, fastify, nestjs, koa, h3, fastapi (the Python backend) (list them with --frameworks); database postgres (default, the shared Flisk Postgres), redis, qdrant, mlflow, mysql, mongodb, clickhouse; queue nats (default), rabbitmq; storage minio (default); mail mailpit (default); payment stripe-mock (default)",
   )
   .option(
     "--frameworks",
@@ -1804,6 +1826,22 @@ export const resourceCommand = addProjectOption(
       // A database's --framework names the database (checked above), not an app framework.
       let frameworkOption: string | undefined =
         isDatabase || infraPreset ? undefined : options.framework;
+      // A framework alias (`fastapi`) is its language backend: normalize it to that language
+      // before prompts and resolvers run, so every later step sees the `--language python`
+      // scaffold it names (#548). Another explicit language is a conflict, not a silent switch.
+      const aliasLanguage =
+        resourceType === "backend" ? backendFrameworkAliasLanguage(frameworkOption) : undefined;
+      if (aliasLanguage) {
+        if (options.language && options.language.trim().toLowerCase() !== aliasLanguage) {
+          resolveBackendFramework(
+            resourceType,
+            frameworkOption,
+            resolveBackendLanguage(resourceType, options.language),
+          );
+        }
+        options.language = aliasLanguage;
+        frameworkOption = undefined;
+      }
       if (
         resourceType === "frontend" &&
         frameworkOption === undefined &&
