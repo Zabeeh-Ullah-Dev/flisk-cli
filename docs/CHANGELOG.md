@@ -4,6 +4,7 @@ Notable changes to the `flisk` CLI. Versions match [npm](https://www.npmjs.com/p
 
 ## Unreleased
 
+- `flisk create --backend fastapi` and `flisk resource --type backend --framework fastapi` now scaffold the Python backend, the same one `--language python` and `flisk tool add fastapi` build, instead of rejecting the name. `flisk resource --type backend --frameworks` lists `fastapi` with the Python language, and combining it with another `--language` is refused (#548).
 - `flisk import` (both terminal and `--json`) now generates `.flisk/.flisk-out/` master configuration files and workspace runtime assets once a Compose import writes `.flisk/project.json`, so `flisk project --check`, `flisk config verify`, and `flisk doctor` pass immediately without running `flisk project` separately (#537).
 - `flisk` now strips the `Untagged:` prefix from `docker image rm` output without a backtracking regex, which clears the GEL `sonar-patterns` finding (typescript:S5852) that failed the GEL run on `main`.
 - The MCP `resource_list` and `stack_list` tools now build their report in the server process instead of starting a nested `flisk` for every call, and return the same envelope and the same error envelope as `flisk resources --json` and `flisk stacks --json` (#887). The two tools share the command's report builder, so the CLI and the MCP output cannot drift apart. The other read-only tools still start a child.
