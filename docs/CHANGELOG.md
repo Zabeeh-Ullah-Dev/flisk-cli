@@ -4,6 +4,7 @@ Notable changes to the `flisk` CLI. Versions match [npm](https://www.npmjs.com/p
 
 ## Unreleased
 
+- An extra positional argument in text mode, for example `flisk version extra` or `flisk doctor extra`, now prints the styled error with a suggestions block pointing at the command's `--help`, like an unknown command or option, instead of the bare `error: too many arguments...` line. Exit code 2 and the `--json` USAGE envelope are unchanged (#468).
 - `flisk import` (both terminal and `--json`) now generates `.flisk/.flisk-out/` master configuration files and workspace runtime assets once a Compose import writes `.flisk/project.json`, so `flisk project --check`, `flisk config verify`, and `flisk doctor` pass immediately without running `flisk project` separately (#537).
 - `flisk` now strips the `Untagged:` prefix from `docker image rm` output without a backtracking regex, which clears the GEL `sonar-patterns` finding (typescript:S5852) that failed the GEL run on `main`.
 - The MCP `resource_list` and `stack_list` tools now build their report in the server process instead of starting a nested `flisk` for every call, and return the same envelope and the same error envelope as `flisk resources --json` and `flisk stacks --json` (#887). The two tools share the command's report builder, so the CLI and the MCP output cannot drift apart. The other read-only tools still start a child.
