@@ -774,6 +774,101 @@ describe("import coverage summary reports env interpolation defaults and bare $V
   });
 });
 
+describe("import coverage summary reports unresolved placeholders outside environment (#589)", () => {
+  it("reports ${VAR}, ${VAR:-default} and bare $VAR in image and other fields, not preserved fields", () => {
+    const compose = [
+      "services:",
+      "  api:",
+      "    image: nginx:${TAG:-latest}",
+      "    hostname: ${HOSTNAME_VALUE}",
+      '    command: ["sh", "-c", "echo $GREETING"]',
+      "    environment:",
+      "      DB: ${DB_HOST}",
+      "      MODE: ${MODE:-prod}",
+      "    ports:",
+      '      - "${API_PORT:-8080}:80"',
+      "    volumes:",
+      '      - "${DATA_DIR:-./data}:/data"',
+      "    build:",
+      "      context: ${BUILD_CONTEXT:-.}",
+      "      args:",
+      "        NODE_VERSION: ${NODE_VERSION:-22}",
+      "  worker:",
+      "    image: nginx:1.27",
+      '    command: ["sh", "-c", "echo $$HOME and $${NOT_A_PLACEHOLDER}"]',
+      "    extra_hosts:",
+      '      - "host.docker.internal:${HOST_IP:-host-gateway}"',
+    ].join("\n");
+    const plan = [
+      "Read only: docker-compose.yml. Lines below are what flisk-import would write:",
+      "  api  (service)",
+      "    image:     nginx:${TAG:-latest}",
+      "",
+    ].join("\n");
+    const coverage = importCoverageSummary(plan, {
+      dir: ".",
+      readFile: () => compose,
+    });
+    const labels = coverage.dropped
+      .filter((finding) => finding.anchor === "cov-env-interpolation")
+      .map((finding) => finding.label);
+    expect(labels).toContain(
+      "image in api uses ${TAG:-latest}, which flisk import does not resolve from .env; check service.json and replace the placeholder with a literal value",
+    );
+    expect(labels).toContain(
+      "hostname in api uses ${HOSTNAME_VALUE}, which flisk import does not resolve from .env; check service.json and replace the placeholder with a literal value",
+    );
+    expect(labels).toContain(
+      "command in api uses $GREETING, which flisk import does not resolve from .env; check service.json and replace the placeholder with a literal value",
+    );
+    expect(labels).toContain(
+      "build.context in api uses ${BUILD_CONTEXT:-.}, which flisk import does not resolve from .env; check service.json and replace the placeholder with a literal value",
+    );
+    expect(labels).toContain(
+      "env interpolation default for MODE in api is not carried over; MODE reads from .env without a fallback (optional/with-default)",
+    );
+    // Placeholders Flisk preserves for runtime resolution, plain environment
+    // references and $$ escapes are not unresolved placeholders.
+    for (const preserved of [
+      "DB_HOST",
+      "API_PORT",
+      "DATA_DIR",
+      "NODE_VERSION",
+      "HOST_IP",
+      "NOT_A_PLACEHOLDER",
+      "$HOME",
+      "worker",
+    ]) {
+      expect(labels.join("\n")).not.toContain(preserved);
+    }
+    expect(formatCoverageBlock(coverage)).toContain("image in api uses ${TAG:-latest}");
+    expect(formatCoverageBlock(coverage)).toContain("#cov-env-interpolation");
+  });
+
+  it("leaves an import without placeholders unchanged", () => {
+    const compose = [
+      "services:",
+      "  api:",
+      "    image: nginx:1.27",
+      "    environment:",
+      "      DB: db",
+      "    ports:",
+      '      - "8080:80"',
+    ].join("\n");
+    const plan = [
+      "Read only: docker-compose.yml. Lines below are what flisk-import would write:",
+      "  api  (service)",
+      "    image:     nginx:1.27",
+      "",
+    ].join("\n");
+    const coverage = importCoverageSummary(plan, {
+      dir: ".",
+      readFile: () => compose,
+    });
+    expect(coverage).toEqual({ dropped: [], approximated: [], byDesign: [] });
+  });
+});
+
 describe("import coverage summary reports service secrets and configs (#590)", () => {
   it("names each secret and config a service references as dropped, with the replacement", () => {
     const compose = [
