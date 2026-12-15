@@ -26,6 +26,7 @@ import {
 import { executeImport, qualifyImportLine, runImport } from "../run.js";
 import {
   customNetworkNames,
+  envInterpolationFindings,
   formatCoverageBlock,
   importCoverageSummary,
   missingComposeIncludeTargets,
@@ -843,6 +844,93 @@ describe("import coverage summary reports unresolved placeholders outside enviro
     }
     expect(formatCoverageBlock(coverage)).toContain("image in api uses ${TAG:-latest}");
     expect(formatCoverageBlock(coverage)).toContain("#cov-env-interpolation");
+  });
+
+  it("reports the same unresolved image warning for inline and block service layouts", () => {
+    const findings = (compose: string) =>
+      envInterpolationFindings(".", ["docker-compose.yml"], () => compose);
+    const inline = ["services:", "  web: {image: nginx:$TAG}"].join("\n");
+    const block = ["services:", "  web:", "    image: nginx:$TAG"].join("\n");
+    expect(findings(inline)).toEqual(findings(block));
+    expect(findings(inline)).toEqual({
+      dropped: [
+        {
+          label:
+            "image in web uses $TAG, which flisk import does not resolve from .env; check service.json and replace the placeholder with a literal value",
+          anchor: "cov-env-interpolation",
+        },
+      ],
+      approximated: [],
+    });
+  });
+
+  it("scans inline service mappings like block form, keeping the same exclusions", () => {
+    const compose = [
+      "services:",
+      '  api: {image: "nginx:${TAG:-latest}", hostname: "${HOSTNAME_VALUE}", command: ["sh", "-c", "echo $GREETING and $$HOME"], environment: {DB: "${DB_HOST}", MODE: "${MODE:-prod}", PLAIN: "$PLAIN_ENV"}, ports: ["${API_PORT:-8080}:80"], volumes: ["${DATA_DIR:-./data}:/data"], extra_hosts: ["host.docker.internal:${HOST_IP:-host-gateway}"], build: {context: "${BUILD_CONTEXT:-.}", args: {NODE_VERSION: "${NODE_VERSION:-22}"}}}',
+      '  worker: {image: "nginx:1.27", command: "echo $$HOME and $${NOT_A_PLACEHOLDER}", ports: ["${WORKER_PORT:-8081}:80"]}',
+    ].join("\n");
+    const findings = envInterpolationFindings(".", ["docker-compose.yml"], () => compose);
+    const labels = findings.dropped.map((finding) => finding.label);
+    expect(labels).toContain(
+      "image in api uses ${TAG:-latest}, which flisk import does not resolve from .env; check service.json and replace the placeholder with a literal value",
+    );
+    expect(labels).toContain(
+      "hostname in api uses ${HOSTNAME_VALUE}, which flisk import does not resolve from .env; check service.json and replace the placeholder with a literal value",
+    );
+    expect(labels).toContain(
+      "command in api uses $GREETING, which flisk import does not resolve from .env; check service.json and replace the placeholder with a literal value",
+    );
+    expect(labels).toContain(
+      "build.context in api uses ${BUILD_CONTEXT:-.}, which flisk import does not resolve from .env; check service.json and replace the placeholder with a literal value",
+    );
+    expect(labels).toContain(
+      "env interpolation default for MODE in api is not carried over; MODE reads from .env without a fallback (optional/with-default)",
+    );
+    expect(findings.approximated.map((finding) => finding.label)).toContain(
+      "env in api reads bare $PLAIN_ENV from the project .env; add PLAIN_ENV there",
+    );
+    // Preserved fields, plain environment references, $$ escapes and the
+    // placeholder-free inline worker report nothing.
+    for (const preserved of [
+      "DB_HOST",
+      "API_PORT",
+      "DATA_DIR",
+      "HOST_IP",
+      "NODE_VERSION",
+      "NOT_A_PLACEHOLDER",
+      "$HOME",
+      "WORKER_PORT",
+      "worker",
+    ]) {
+      expect(labels.join("\n")).not.toContain(preserved);
+    }
+  });
+
+  it("scans inline build maps, a flow services map and a wrapped inline service", () => {
+    const findings = (compose: string) =>
+      envInterpolationFindings(".", ["docker-compose.yml"], () => compose);
+    const labels = (compose: string) => findings(compose).dropped.map((finding) => finding.label);
+    const inlineBuild = [
+      "services:",
+      "  api:",
+      '    build: {context: "${BUILD_CONTEXT:-.}", args: {NODE_VERSION: "${NODE_VERSION:-22}"}}',
+    ].join("\n");
+    expect(labels(inlineBuild)).toEqual([
+      "build.context in api uses ${BUILD_CONTEXT:-.}, which flisk import does not resolve from .env; check service.json and replace the placeholder with a literal value",
+    ]);
+    expect(labels("services: {web: {image: nginx:$TAG}}")).toEqual([
+      "image in web uses $TAG, which flisk import does not resolve from .env; check service.json and replace the placeholder with a literal value",
+    ]);
+    const wrapped = [
+      "services:",
+      "  web: {image: nginx:$TAG,",
+      '    hostname: "${HOSTNAME_VALUE}"}',
+    ].join("\n");
+    expect(labels(wrapped)).toEqual([
+      "image in web uses $TAG, which flisk import does not resolve from .env; check service.json and replace the placeholder with a literal value",
+      "hostname in web uses ${HOSTNAME_VALUE}, which flisk import does not resolve from .env; check service.json and replace the placeholder with a literal value",
+    ]);
   });
 
   it("leaves an import without placeholders unchanged", () => {
