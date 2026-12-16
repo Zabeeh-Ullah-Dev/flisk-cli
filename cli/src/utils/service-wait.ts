@@ -53,6 +53,12 @@ export interface ServiceWaitDeps {
 }
 
 const DEFAULT_INTERVAL_MS = 500;
+/**
+ * How long log collection may run after a snapshot timeout. The deadline has already expired and the snapshot
+ * provider has stopped answering, so a stalled log lookup gets this small grace instead of holding the timeout
+ * answer for its own full fetch timeout.
+ */
+const LOG_TAIL_GRACE_MS = 1_000;
 
 function selectedResources(
   resources: readonly DiscoveredResource[],
@@ -144,15 +150,34 @@ function outcome(
 async function withLogs(
   result: ServiceWaitOutcome,
   fetchLogTails: ServiceWaitDeps["fetchLogTails"],
+  graceMs?: number,
 ): Promise<ServiceWaitOutcome> {
   if (result.ready || !fetchLogTails || result.unhealthy.length === 0) return result;
-  let tails: UnhealthyLogTail[];
-  try {
-    tails = await fetchLogTails(result.unhealthy);
-  } catch {
-    // A log lookup must not hide the readiness answer.
-    return result;
+  const lookup = (async (): Promise<UnhealthyLogTail[] | null> => {
+    try {
+      return await fetchLogTails(result.unhealthy);
+    } catch {
+      // A log lookup must not hide the readiness answer.
+      return null;
+    }
+  })();
+  let tails: UnhealthyLogTail[] | null;
+  if (graceMs === undefined) {
+    tails = await lookup;
+  } else {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      tails = await Promise.race([
+        lookup,
+        new Promise<null>((resolve) => {
+          timer = setTimeout(() => resolve(null), graceMs);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
+  if (!tails) return result;
   const byName = new Map(tails.map((tail) => [tail.name, tail.lines]));
   const services = result.services.map((service) => {
     const lines = byName.get(service.name);
@@ -225,6 +250,7 @@ export async function waitForServices(
           true,
         ),
         deps.fetchLogTails,
+        LOG_TAIL_GRACE_MS,
       );
     }
     last = snapshot;
