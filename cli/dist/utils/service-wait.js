@@ -2,6 +2,12 @@ import { formatCount } from "./formatting.js";
 import { strictNotReady } from "./service-readiness.js";
 import { findUnknownServices } from "./up-only.js";
 const DEFAULT_INTERVAL_MS = 500;
+/**
+ * How long log collection may run after a snapshot timeout. The deadline has already expired and the snapshot
+ * provider has stopped answering, so a stalled log lookup gets this small grace instead of holding the timeout
+ * answer for its own full fetch timeout.
+ */
+const LOG_TAIL_GRACE_MS = 1_000;
 function selectedResources(resources, requested) {
     if (requested.length === 0)
         return [...resources];
@@ -67,17 +73,38 @@ function outcome(state, snapshot, selected, failures, unhealthy, timeoutSeconds,
         message,
     };
 }
-async function withLogs(result, fetchLogTails) {
+async function withLogs(result, fetchLogTails, graceMs) {
     if (result.ready || !fetchLogTails || result.unhealthy.length === 0)
         return result;
+    const lookup = (async () => {
+        try {
+            return await fetchLogTails(result.unhealthy);
+        }
+        catch {
+            // A log lookup must not hide the readiness answer.
+            return null;
+        }
+    })();
     let tails;
-    try {
-        tails = await fetchLogTails(result.unhealthy);
+    if (graceMs === undefined) {
+        tails = await lookup;
     }
-    catch {
-        // A log lookup must not hide the readiness answer.
+    else {
+        let timer;
+        try {
+            tails = await Promise.race([
+                lookup,
+                new Promise((resolve) => {
+                    timer = setTimeout(() => resolve(null), graceMs);
+                }),
+            ]);
+        }
+        finally {
+            clearTimeout(timer);
+        }
+    }
+    if (!tails)
         return result;
-    }
     const byName = new Map(tails.map((tail) => [tail.name, tail.lines]));
     const services = result.services.map((service) => {
         const lines = byName.get(service.name);
@@ -126,7 +153,7 @@ export async function waitForServices(resources, requested, timeoutSeconds, deps
         if (snapshot === null) {
             return withLogs(outcome("timeout", last, selected, [], lastUnhealthy && lastUnhealthy.length > 0
                 ? lastUnhealthy
-                : selected.map((resource) => resource.name), timeoutSeconds, [], true), deps.fetchLogTails);
+                : selected.map((resource) => resource.name), timeoutSeconds, [], true), deps.fetchLogTails, LOG_TAIL_GRACE_MS);
         }
         last = snapshot;
         const failures = failuresOf(last, selected);
