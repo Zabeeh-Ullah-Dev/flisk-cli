@@ -4,9 +4,11 @@ import { describe, expect, it } from "vitest";
 import { isStartupStalled } from "../startup-report.js";
 import {
   checkExpectedResources,
+  configuredReadyTimeoutFromEnv,
   evaluateTiltReadiness,
   failureGraceFromEnv,
   isAdvisoryResource,
+  nativeReadyTimeoutMs,
   readyTimeoutFromEnv,
   waitForTiltResourcesReady,
 } from "../up-readiness.js";
@@ -520,6 +522,19 @@ describe("FLISK_UP_READY_TIMEOUT_MS", () => {
 
   it("still honours a valid value", async () => {
     expect(await giveUpAfter("300000")).toBeLessThanOrEqual(300_000 + 2 * 60_000);
+  });
+
+  it("leaves the local-process default alone unless the variable is set to a valid value", () => {
+    expect(configuredReadyTimeoutFromEnv("120000")).toBe(120_000);
+    for (const bad of [undefined, "", "  ", "15m", "0", "-5", "Infinity"]) {
+      expect(configuredReadyTimeoutFromEnv(bad)).toBeUndefined();
+    }
+    // No flag and no valid env value: undefined, so the native 60s default stands (not the 15-minute Tilt one).
+    expect(nativeReadyTimeoutMs(undefined, undefined)).toBeUndefined();
+    expect(nativeReadyTimeoutMs(undefined, "120000")).toBe(120_000);
+    expect(nativeReadyTimeoutMs(undefined, "15m")).toBeUndefined();
+    // An explicit --wait-timeout wins over the environment, as on the container path.
+    expect(nativeReadyTimeoutMs(300_000, "120000")).toBe(300_000);
   });
 
   it("parses only finite, positive values", () => {
