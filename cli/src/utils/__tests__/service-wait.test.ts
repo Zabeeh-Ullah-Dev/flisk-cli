@@ -216,6 +216,24 @@ describe("waitForServices", () => {
     expect(fetchLogTails).toHaveBeenCalledWith(["api"]);
   }, 2_000);
 
+  it("does not wait on a stalled log lookup after a snapshot timeout", async () => {
+    const fetchLogTails = vi.fn(() => new Promise<never>(() => {}));
+    const startedAt = Date.now();
+    const result = await waitForServices([makeResource("api", "backend")], ["api"], 0.05, {
+      snapshot: () => new Promise<ServiceWaitSnapshot>(() => {}),
+      fetchLogTails,
+    });
+
+    expect(Date.now() - startedAt).toBeLessThan(2_000);
+    expect(result.state).toBe("timeout");
+    expect(result.ready).toBe(false);
+    expect(result.message).toContain("api");
+    expect(result.message).toContain("snapshot timed out");
+    expect(result.unhealthy).toEqual(["api"]);
+    expect(result.services).toEqual([{ name: "api", status: "unknown" }]);
+    expect(fetchLogTails).toHaveBeenCalledWith(["api"]);
+  }, 3_000);
+
   it("names only the services not confirmed before a later snapshot hangs", async () => {
     const snapshot = vi
       .fn()
