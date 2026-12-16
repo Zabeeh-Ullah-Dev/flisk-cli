@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1080" height="400" viewBox="0 0 1080 400" role="img" aria-labelledby="t d">
   <title id="t">The Flisk ecosystem: bring your app, run it with flisk up, export it, watch it run</title>
-  <desc id="d">Bring an app written in Rust, Go, Python, TypeScript, JavaScript, JVM, Ruby or PHP, from a Compose file, a Tiltfile, a Dockerfile or any image. Flisk runs 91 building blocks: 5 languages, 10 web frameworks, 10 API frameworks, 13 resource types, 11 data and AI services, 25 MCP tools and 17 starter projects. Export writes render.yaml and wrangler.toml and never deploys. A radar finds and checks every running part.</desc>
+  <desc id="d">Bring an app written in Rust, Go, Python, TypeScript, JavaScript, JVM, Ruby or PHP, from a Compose file, a Tiltfile, a Dockerfile or any image. Flisk runs 92 building blocks: 5 languages, 10 web frameworks, 11 API frameworks, 13 resource types, 11 data and AI services, 25 MCP tools and 17 starter projects. Export writes render.yaml and wrangler.toml and never deploys. A radar finds and checks every running part.</desc>
   <defs>
     <linearGradient id="bolt" x1="20%" y1="0%" x2="80%" y2="100%">
       <stop offset="0" stop-color="#5ee0a0"/>
@@ -91,10 +91,10 @@
     @keyframes m-web { from { transform: translateX(-692.4px); } to { transform: translateX(0.0px); } }
     .o-web { animation: o-web 12.0s cubic-bezier(.2,.7,.2,1) infinite; animation-delay: 0.12s; }
     @keyframes o-web { 0% { transform: translateY(220px); } 14%, 100% { transform: translateY(0); } }
-    .m-api { animation: m-api 14.0s linear infinite; }
-    @keyframes m-api { from { transform: translateX(0.0px); } to { transform: translateX(-641.8px); } }
+    .m-api { animation: m-api 15.6s linear infinite; }
+    @keyframes m-api { from { transform: translateX(0.0px); } to { transform: translateX(-715.4px); } }
     .o-api { animation: o-api 12.0s cubic-bezier(.2,.7,.2,1) infinite; animation-delay: 0.24s; }
-    @keyframes o-api { 0% { transform: translateY(220px); } 14%, 100% { transform: translateY(0); } }
+    @keyframes o-api { 0% { transform: translateY(242px); } 14%, 100% { transform: translateY(0); } }
     .m-type { animation: m-type 20.0s linear infinite; }
     @keyframes m-type { from { transform: translateX(-920.3px); } to { transform: translateX(0.0px); } }
     .o-type { animation: o-type 12.0s cubic-bezier(.2,.7,.2,1) infinite; animation-delay: 0.36s; }
@@ -169,11 +169,11 @@
   <circle class="flow f2" cx="215" cy="200.0" r="2.3"/>
   <circle class="flow f3" cx="215" cy="200.0" r="2.3"/>
 
-  <!-- 2. Flisk: 91 building blocks, each row counted from the CLI source -->
+  <!-- 2. Flisk: 92 building blocks, each row counted from the CLI source -->
   <rect class="hero" x="228" y="10" width="492" height="380" rx="12"/>
   <rect x="229" y="11" width="490" height="378" rx="11" fill="url(#glow)"/>
   <g class="core"><path transform="translate(242 19)" d="M10 0 1 16h7l-4 12 11-17h-7z" fill="url(#bolt)" stroke="#16805a" stroke-width=".8" stroke-linejoin="round"/></g>
-  <text class="kick" x="266" y="32">FLISK<tspan class="sub" dx="10" style="letter-spacing:0;font-weight:400">· 91 building blocks, one command</tspan></text>
+  <text class="kick" x="266" y="32">FLISK<tspan class="sub" dx="10" style="letter-spacing:0;font-weight:400">· 92 building blocks, one command</tspan></text>
   <text class="head" x="266" y="53">flisk up runs<tspan class="cursor"> _</tspan></text>
   <text class="big stack s0" style="animation-delay:0.0s" x="242" y="84">full-stack apps</text>
   <text class="big stack s1" style="animation-delay:2.0s" x="242" y="84">MLOps with MLflow</text>
@@ -251,7 +251,7 @@
     <g class="chip"><rect x="2256.6" y="145" width="124.4" height="22" rx="11"/><text x="2264.6" y="160">TanStack Router</text></g>
     <g class="chip"><rect x="2387.9" y="145" width="88.3" height="22" rx="11"/><text x="2395.9" y="160">vanilla TS</text></g>
   </g></g>
-  <g clip-path="url(#odo)" transform="translate(0 180)"><g class="o-api"><text class="count" x="270" y="16" text-anchor="end">10</text><text class="count" x="270" y="-6" text-anchor="end">9</text><text class="count" x="270" y="-28" text-anchor="end">8</text><text class="count" x="270" y="-50" text-anchor="end">7</text><text class="count" x="270" y="-72" text-anchor="end">6</text><text class="count" x="270" y="-94" text-anchor="end">5</text><text class="count" x="270" y="-116" text-anchor="end">4</text><text class="count" x="270" y="-138" text-anchor="end">3</text><text class="count" x="270" y="-160" text-anchor="end">2</text><text class="count" x="270" y="-182" text-anchor="end">1</text><text class="count" x="270" y="-204" text-anchor="end">0</text></g></g>
+  <g clip-path="url(#odo)" transform="translate(0 180)"><g class="o-api"><text class="count" x="270" y="16" text-anchor="end">11</text><text class="count" x="270" y="-6" text-anchor="end">10</text><text class="count" x="270" y="-28" text-anchor="end">9</text><text class="count" x="270" y="-50" text-anchor="end">8</text><text class="count" x="270" y="-72" text-anchor="end">7</text><text class="count" x="270" y="-94" text-anchor="end">6</text><text class="count" x="270" y="-116" text-anchor="end">5</text><text class="count" x="270" y="-138" text-anchor="end">4</text><text class="count" x="270" y="-160" text-anchor="end">3</text><text class="count" x="270" y="-182" text-anchor="end">2</text><text class="count" x="270" y="-204" text-anchor="end">1</text><text class="count" x="270" y="-226" text-anchor="end">0</text></g></g>
   <text class="what" x="276" y="195">API frameworks</text>
   <g mask="url(#fade)"><g class="m-api">
     <g class="chip"><rect x="406.0" y="180" width="44.9" height="22" rx="11"/><text x="414.0" y="195">Hono</text></g>
@@ -261,29 +261,32 @@
     <g class="chip"><rect x="671.4" y="180" width="59.3" height="22" rx="11"/><text x="679.4" y="195">NestJS</text></g>
     <g class="chip"><rect x="737.7" y="180" width="37.7" height="22" rx="11"/><text x="745.7" y="195">Koa</text></g>
     <g class="chip"><rect x="782.4" y="180" width="30.4" height="22" rx="11"/><text x="790.4" y="195">h3</text></g>
-    <g class="chip"><rect x="819.9" y="180" width="66.6" height="22" rx="11"/><text x="827.9" y="195">FastAPI</text></g>
-    <g class="chip"><rect x="893.4" y="180" width="44.9" height="22" rx="11"/><text x="901.4" y="195">axum</text></g>
-    <g class="chip"><rect x="945.3" y="180" width="95.5" height="22" rx="11"/><text x="953.3" y="195">Go net/http</text></g>
-    <g class="chip"><rect x="1047.8" y="180" width="44.9" height="22" rx="11"/><text x="1055.8" y="195">Hono</text></g>
-    <g class="chip"><rect x="1099.7" y="180" width="66.6" height="22" rx="11"/><text x="1107.7" y="195">Express</text></g>
-    <g class="chip"><rect x="1173.3" y="180" width="59.3" height="22" rx="11"/><text x="1181.3" y="195">Elysia</text></g>
-    <g class="chip"><rect x="1239.6" y="180" width="66.6" height="22" rx="11"/><text x="1247.6" y="195">Fastify</text></g>
-    <g class="chip"><rect x="1313.2" y="180" width="59.3" height="22" rx="11"/><text x="1321.2" y="195">NestJS</text></g>
-    <g class="chip"><rect x="1379.6" y="180" width="37.7" height="22" rx="11"/><text x="1387.6" y="195">Koa</text></g>
-    <g class="chip"><rect x="1424.2" y="180" width="30.4" height="22" rx="11"/><text x="1432.2" y="195">h3</text></g>
-    <g class="chip"><rect x="1461.7" y="180" width="66.6" height="22" rx="11"/><text x="1469.7" y="195">FastAPI</text></g>
-    <g class="chip"><rect x="1535.3" y="180" width="44.9" height="22" rx="11"/><text x="1543.3" y="195">axum</text></g>
-    <g class="chip"><rect x="1587.2" y="180" width="95.5" height="22" rx="11"/><text x="1595.2" y="195">Go net/http</text></g>
-    <g class="chip"><rect x="1689.6" y="180" width="44.9" height="22" rx="11"/><text x="1697.6" y="195">Hono</text></g>
-    <g class="chip"><rect x="1741.5" y="180" width="66.6" height="22" rx="11"/><text x="1749.5" y="195">Express</text></g>
-    <g class="chip"><rect x="1815.1" y="180" width="59.3" height="22" rx="11"/><text x="1823.1" y="195">Elysia</text></g>
-    <g class="chip"><rect x="1881.5" y="180" width="66.6" height="22" rx="11"/><text x="1889.5" y="195">Fastify</text></g>
-    <g class="chip"><rect x="1955.0" y="180" width="59.3" height="22" rx="11"/><text x="1963.0" y="195">NestJS</text></g>
-    <g class="chip"><rect x="2021.4" y="180" width="37.7" height="22" rx="11"/><text x="2029.4" y="195">Koa</text></g>
-    <g class="chip"><rect x="2066.1" y="180" width="30.4" height="22" rx="11"/><text x="2074.1" y="195">h3</text></g>
-    <g class="chip"><rect x="2103.5" y="180" width="66.6" height="22" rx="11"/><text x="2111.5" y="195">FastAPI</text></g>
-    <g class="chip"><rect x="2177.1" y="180" width="44.9" height="22" rx="11"/><text x="2185.1" y="195">axum</text></g>
-    <g class="chip"><rect x="2229.0" y="180" width="95.5" height="22" rx="11"/><text x="2237.0" y="195">Go net/http</text></g>
+    <g class="chip"><rect x="819.9" y="180" width="66.6" height="22" rx="11"/><text x="827.9" y="195">fastapi</text></g>
+    <g class="chip"><rect x="893.4" y="180" width="66.6" height="22" rx="11"/><text x="901.4" y="195">FastAPI</text></g>
+    <g class="chip"><rect x="967.0" y="180" width="44.9" height="22" rx="11"/><text x="975.0" y="195">axum</text></g>
+    <g class="chip"><rect x="1018.9" y="180" width="95.5" height="22" rx="11"/><text x="1026.9" y="195">Go net/http</text></g>
+    <g class="chip"><rect x="1121.4" y="180" width="44.9" height="22" rx="11"/><text x="1129.4" y="195">Hono</text></g>
+    <g class="chip"><rect x="1173.3" y="180" width="66.6" height="22" rx="11"/><text x="1181.3" y="195">Express</text></g>
+    <g class="chip"><rect x="1246.9" y="180" width="59.3" height="22" rx="11"/><text x="1254.9" y="195">Elysia</text></g>
+    <g class="chip"><rect x="1313.2" y="180" width="66.6" height="22" rx="11"/><text x="1321.2" y="195">Fastify</text></g>
+    <g class="chip"><rect x="1386.8" y="180" width="59.3" height="22" rx="11"/><text x="1394.8" y="195">NestJS</text></g>
+    <g class="chip"><rect x="1453.1" y="180" width="37.7" height="22" rx="11"/><text x="1461.1" y="195">Koa</text></g>
+    <g class="chip"><rect x="1497.8" y="180" width="30.4" height="22" rx="11"/><text x="1505.8" y="195">h3</text></g>
+    <g class="chip"><rect x="1535.3" y="180" width="66.6" height="22" rx="11"/><text x="1543.3" y="195">fastapi</text></g>
+    <g class="chip"><rect x="1608.8" y="180" width="66.6" height="22" rx="11"/><text x="1616.8" y="195">FastAPI</text></g>
+    <g class="chip"><rect x="1682.4" y="180" width="44.9" height="22" rx="11"/><text x="1690.4" y="195">axum</text></g>
+    <g class="chip"><rect x="1734.3" y="180" width="95.5" height="22" rx="11"/><text x="1742.3" y="195">Go net/http</text></g>
+    <g class="chip"><rect x="1836.8" y="180" width="44.9" height="22" rx="11"/><text x="1844.8" y="195">Hono</text></g>
+    <g class="chip"><rect x="1888.7" y="180" width="66.6" height="22" rx="11"/><text x="1896.7" y="195">Express</text></g>
+    <g class="chip"><rect x="1962.3" y="180" width="59.3" height="22" rx="11"/><text x="1970.3" y="195">Elysia</text></g>
+    <g class="chip"><rect x="2028.6" y="180" width="66.6" height="22" rx="11"/><text x="2036.6" y="195">Fastify</text></g>
+    <g class="chip"><rect x="2102.2" y="180" width="59.3" height="22" rx="11"/><text x="2110.2" y="195">NestJS</text></g>
+    <g class="chip"><rect x="2168.5" y="180" width="37.7" height="22" rx="11"/><text x="2176.5" y="195">Koa</text></g>
+    <g class="chip"><rect x="2213.2" y="180" width="30.4" height="22" rx="11"/><text x="2221.2" y="195">h3</text></g>
+    <g class="chip"><rect x="2250.7" y="180" width="66.6" height="22" rx="11"/><text x="2258.7" y="195">fastapi</text></g>
+    <g class="chip"><rect x="2324.2" y="180" width="66.6" height="22" rx="11"/><text x="2332.2" y="195">FastAPI</text></g>
+    <g class="chip"><rect x="2397.8" y="180" width="44.9" height="22" rx="11"/><text x="2405.8" y="195">axum</text></g>
+    <g class="chip"><rect x="2449.7" y="180" width="95.5" height="22" rx="11"/><text x="2457.7" y="195">Go net/http</text></g>
   </g></g>
   <g clip-path="url(#odo)" transform="translate(0 215)"><g class="o-type"><text class="count" x="270" y="16" text-anchor="end">13</text><text class="count" x="270" y="-6" text-anchor="end">12</text><text class="count" x="270" y="-28" text-anchor="end">11</text><text class="count" x="270" y="-50" text-anchor="end">10</text><text class="count" x="270" y="-72" text-anchor="end">9</text><text class="count" x="270" y="-94" text-anchor="end">8</text><text class="count" x="270" y="-116" text-anchor="end">7</text><text class="count" x="270" y="-138" text-anchor="end">6</text><text class="count" x="270" y="-160" text-anchor="end">5</text><text class="count" x="270" y="-182" text-anchor="end">4</text><text class="count" x="270" y="-204" text-anchor="end">3</text><text class="count" x="270" y="-226" text-anchor="end">2</text><text class="count" x="270" y="-248" text-anchor="end">1</text><text class="count" x="270" y="-270" text-anchor="end">0</text></g></g>
   <text class="what" x="276" y="230">resource types</text>
