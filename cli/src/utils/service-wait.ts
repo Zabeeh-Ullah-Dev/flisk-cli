@@ -119,6 +119,7 @@ function outcome(
   unhealthy: readonly string[],
   timeoutSeconds: number,
   unknown: readonly string[] = [],
+  snapshotTimedOut = false,
 ): ServiceWaitOutcome {
   const services = statesOf(snapshot, selected, failures);
   const message =
@@ -127,7 +128,7 @@ function outcome(
       : state === "failed"
         ? `${formatCount(failures.length, "service")} failed: ${failures.map((failure) => failure.name).join(", ")}`
         : state === "timeout"
-          ? `Timed out after ${timeoutSeconds}s waiting for ${formatCount(unhealthy.length, "service")}: ${unhealthy.join(", ")}`
+          ? `Timed out after ${timeoutSeconds}s waiting for ${formatCount(unhealthy.length, "service")}: ${unhealthy.join(", ")}${snapshotTimedOut ? " (snapshot timed out)" : ""}`
           : `Unknown service ${unknown.join(", ")}.`;
   return {
     state,
@@ -161,6 +162,30 @@ async function withLogs(
 }
 
 /**
+ * One snapshot, cut off at the wait deadline. A snapshot that never settles (a Tilt request or a health probe that
+ * stops answering) must not hold the wait past `--timeout`, so it races the time left and resolves `null` when the
+ * deadline wins. A snapshot that has already settled still wins at an expired deadline, so a ready answer is not
+ * thrown away. The losing snapshot keeps running in the background; its late answer is ignored.
+ */
+async function snapshotBeforeDeadline(
+  snapshot: ServiceWaitDeps["snapshot"],
+  deadline: number,
+  now: () => number,
+): Promise<ServiceWaitSnapshot | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      Promise.resolve(snapshot()),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), Math.max(0, deadline - now()));
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
  * Waits until the selected services are ready, using a snapshot provider backed by the same readiness evaluation as
  * `up --wait` and `status`. It only reads: the caller's snapshot and log lookup decide where the state comes from.
  */
@@ -181,9 +206,28 @@ export async function waitForServices(
   const intervalMs = deps.intervalMs ?? DEFAULT_INTERVAL_MS;
   const deadline = now() + timeoutSeconds * 1000;
   let last: ServiceWaitSnapshot = { states: {} };
+  let lastUnhealthy: string[] | null = null;
 
   for (;;) {
-    last = await deps.snapshot();
+    const snapshot = await snapshotBeforeDeadline(deps.snapshot, deadline, now);
+    if (snapshot === null) {
+      return withLogs(
+        outcome(
+          "timeout",
+          last,
+          selected,
+          [],
+          lastUnhealthy && lastUnhealthy.length > 0
+            ? lastUnhealthy
+            : selected.map((resource) => resource.name),
+          timeoutSeconds,
+          [],
+          true,
+        ),
+        deps.fetchLogTails,
+      );
+    }
+    last = snapshot;
     const failures = failuresOf(last, selected);
     const notReady = strictNotReady(selected, last.states);
     // `up --only` leaves the other services stopped: they are not healthy, so they are not ready.
@@ -197,6 +241,7 @@ export async function waitForServices(
     const unhealthy = [
       ...new Set([...failures.map((failure) => failure.name), ...(notReady ?? []), ...stopped]),
     ];
+    lastUnhealthy = unhealthy;
     const ready =
       failures.length === 0 &&
       notReady !== null &&
@@ -236,6 +281,6 @@ export async function waitForServices(
         deps.fetchLogTails,
       );
     }
-    await sleep(intervalMs);
+    await sleep(Math.min(intervalMs, Math.max(0, deadline - now())));
   }
 }
