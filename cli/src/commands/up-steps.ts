@@ -209,6 +209,7 @@ import {
   getDisabledHealthResourceNames,
   getOptionalHealthResourceNames,
   healthProbeCannotRun,
+  nativeReadyTimeoutMs,
   tiltGetUiResources,
   tiltResourceLogs,
   waitForTiltResourcesReady,
@@ -1518,6 +1519,20 @@ async function upCloneDeclaredRepos(run: UpRun): Promise<void> {
 }
 
 /**
+ * The local-process ready timeout for this run (#809): an explicit `--wait-timeout` wins, then
+ * FLISK_UP_READY_TIMEOUT_MS when it is set to a valid value. Undefined otherwise, so the supervisor keeps
+ * its 60s default instead of inheriting the container path's 15 minutes.
+ */
+function readyTimeoutForNativeRun(options: UpOptions): number | undefined {
+  const parsed =
+    typeof options.waitTimeout !== "undefined" ? parseWaitTimeout(options.waitTimeout) : undefined;
+  return nativeReadyTimeoutMs(
+    parsed?.ok ? parsed.seconds * 1000 : undefined,
+    process.env.FLISK_UP_READY_TIMEOUT_MS,
+  );
+}
+
+/**
  * A plain Node repo with no project root, service.json, Compose, or Tiltfile: infer one service from package.json.
  * Inference is skipped when a stack name, --only, --env-file or --profile is given.
  */
@@ -1550,6 +1565,7 @@ async function upInferredNodeProject(run: UpRun): Promise<void> {
       quiet: run.options.quiet,
       force: run.options.force,
       emit: run.emit,
+      readyTimeoutMs: readyTimeoutForNativeRun(run.options),
       inferred: { command: inferredProject.command, script: inferredProject.script },
     });
     run.didFinish = true;
@@ -1640,6 +1656,7 @@ async function upNativeRun(run: UpRun): Promise<void> {
       quiet: run.options.quiet,
       force: run.options.force,
       emit: run.emit,
+      readyTimeoutMs: readyTimeoutForNativeRun(run.options),
     });
     run.didFinish = true;
   }
