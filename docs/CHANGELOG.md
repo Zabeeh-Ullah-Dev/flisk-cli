@@ -4,6 +4,7 @@ Notable changes to the `flisk` CLI. Versions match [npm](https://www.npmjs.com/p
 
 ## Unreleased
 
+- The premium license cache no longer puts the license key in a directory name: the cache folder under `~/.flisk/cache/` is now named from a hash of the key, the cache directories are created `0700` and cache files `0600`, and a denied key leaves no cache folder behind. An existing cache folder from an older version is migrated automatically without re-downloading, and any old `premium-*` cache folders left under `~/.flisk/cache/` can be deleted (#979).
 - `flisk stack --resources` now checks that every selected `service.json` can be written before it changes any, so a read-only manifest fails the command with a clear error instead of leaving earlier resources updated behind an `INTERNAL` error (#801).
 - `flisk stack` now rejects `--list` combined with a stack name or `--resources` instead of silently dropping them and printing a listing (#802).
 - An extra positional argument in text mode, for example `flisk version extra` or `flisk doctor extra`, now prints the styled error with a suggestions block pointing at the command's `--help`, like an unknown command or option, instead of the bare `error: too many arguments...` line. Exit code 2 and the `--json` USAGE envelope are unchanged (#468).
