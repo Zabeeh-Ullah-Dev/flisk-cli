@@ -2239,7 +2239,7 @@ export const COMMAND_SPECS = [
         ],
         helpTexts: {
             after: [
-                "\nExamples:\n  flisk run orders-api -- printenv DATABASE_URL\n  flisk run orders-api -- bun run seed\n  flisk run orders-api -- sh",
+                "\nJSON mode stops the command after 10 minutes or when stdout or stderr exceeds 32 MiB.\n\nExamples:\n  flisk run orders-api -- printenv DATABASE_URL\n  flisk run orders-api -- bun run seed\n  flisk run orders-api -- sh",
             ],
         },
         subcommands: [],
