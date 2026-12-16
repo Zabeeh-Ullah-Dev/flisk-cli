@@ -5,6 +5,7 @@ Notable changes to the `flisk` CLI. Versions match [npm](https://www.npmjs.com/p
 ## Unreleased
 
 - `flisk create --backend fastapi` and `flisk resource --type backend --framework fastapi` now scaffold the Python backend, the same one `--language python` and `flisk tool add fastapi` build, instead of rejecting the name. `flisk resource --type backend --frameworks` lists `fastapi` with the Python language, and combining it with another `--language` is refused (#548).
+- An extra positional argument in text mode, for example `flisk version extra` or `flisk doctor extra`, now prints the styled error with a suggestions block pointing at the command's `--help`, like an unknown command or option, instead of the bare `error: too many arguments...` line. Exit code 2 and the `--json` USAGE envelope are unchanged (#468).
 - `flisk run` returns the conventional exit code for a signal and includes the signal in JSON. JSON mode explains timeouts and excessive output separately from command startup failures (#811).
 - `flisk status` reports the inferred service's readiness from its native run state. `--strict` fails while the service is starting, unhealthy, or stopped (#815).
 - `flisk doctor`'s public-env secret check now inspects at most the first 512 characters of a value with its placeholder and text heuristics, and the `<...>`, `[...]` and `{...}` placeholder patterns are bounded, so a pasted 80 KB value on a `VITE_*` or `NEXT_PUBLIC_*` variable is scanned in linear time instead of blocking the check for seconds (#895).
