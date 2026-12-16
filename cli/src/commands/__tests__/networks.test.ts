@@ -319,14 +319,16 @@ describe("networksCommand and helpers", () => {
       expect(portAssignment.checkPortStatus).not.toHaveBeenCalled();
     });
 
-    it("returns running on 2xx/3xx HTTP status and stopped on 4xx/5xx", async () => {
+    it("returns running for any HTTP reply, including 4xx and 5xx, and stopped only without a reply", async () => {
       const statuses = [
         [200, "running"],
         [302, "running"],
+        [400, "running"],
         [401, "running"],
         [403, "running"],
-        [404, "stopped"],
-        [502, "stopped"],
+        [404, "running"],
+        [500, "running"],
+        [502, "running"],
       ] as const;
       for (const [status, expected] of statuses) {
         vi.mocked(globalThis.fetch).mockResolvedValueOnce(new Response(null, { status }));
