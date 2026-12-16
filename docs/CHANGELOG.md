@@ -4,7 +4,11 @@ Notable changes to the `flisk` CLI. Versions match [npm](https://www.npmjs.com/p
 
 ## Unreleased
 
+<<<<<<< HEAD
 - `flisk create --backend fastapi` and `flisk resource --type backend --framework fastapi` now scaffold the Python backend, the same one `--language python` and `flisk tool add fastapi` build, instead of rejecting the name. `flisk resource --type backend --frameworks` lists `fastapi` with the Python language, and combining it with another `--language` is refused (#548).
+=======
+- `flisk wait --timeout N` now ends at its deadline even when a status snapshot never answers, for example when Tilt or a health probe stops responding after a resource is added to a running Docker stack. The timeout error names the services that were not confirmed and says the snapshot timed out, and `--json` returns the `WAIT_TIMEOUT` envelope in the same bound. Log collection after that snapshot timeout gets a one second grace, so a stalled log lookup cannot hold the envelope for the full log fetch timeout (#983).
+>>>>>>> origin/main
 - Local-process projects now honour the documented readiness timeouts: `FLISK_UP_READY_TIMEOUT_MS=120000` changes the "not ready after Ns" limit, and `flisk up --wait --wait-timeout 300` forwards the value to the detached run so a slow local service gets the full 300s instead of failing at the hard-coded 60s. With neither setting given the local default stays 60s; container projects keep their 15-minute default (#809).
 
 - `flisk stack --resources` now checks that every selected `service.json` can be written before it changes any, so a read-only manifest fails the command with a clear error instead of leaving earlier resources updated behind an `INTERNAL` error (#801).
