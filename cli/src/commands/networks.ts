@@ -106,12 +106,9 @@ async function checkHttpStatus(
     });
     await response.body?.cancel();
 
-    // 401 and 403 mean the service answered and asked for credentials.
-    const { status } = response;
-    if ((status >= 200 && status < 400) || status === 401 || status === 403) {
-      return "running";
-    }
-    return "stopped";
+    // Any HTTP reply means the service is listening: a 404 at `/` or a 401 is a healthy API with no route there.
+    // Only a refused or failed connection (no reply at all) counts as stopped.
+    return "running";
   } catch (err: unknown) {
     report({ kind: "http", message: `Could not reach ${url} (HTTP check failed)` });
     logVerbose(`HTTP check error details for ${url}`, err);
@@ -302,6 +299,32 @@ function summarizeStatusWarnings(
   return statusWarnings.map((warning) => warning.message);
 }
 
+/** Formats the boxed header subtitle for `flisk networks`, handling both FLISK_SERVICE_BASE_URL and FLISK_PUBLIC_HOST. */
+function formatNetworksHeaderSubtitle(
+  isNative: boolean,
+  baseDomain: string | undefined,
+  httpPort: number | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  if (isNative) return "Local processes (no Docker, no Tilt)";
+  if (baseDomain) return `Domain: http://${baseDomain}:${httpPort}`;
+  if (env.FLISK_SERVICE_BASE_URL) return `Base URL: ${env.FLISK_SERVICE_BASE_URL}`;
+  const publicHost = env.FLISK_PUBLIC_HOST;
+  if (publicHost) {
+    if (publicHost.includes("://")) return `Base URL: ${publicHost}`;
+    let hasExplicitPort = false;
+    try {
+      hasExplicitPort = new URL(`http://${publicHost}`).port !== "";
+    } catch {
+      // Unparseable host string: display as given without appending a duplicate port.
+      return `Domain: http://${publicHost}`;
+    }
+    const portSuffix = !hasExplicitPort && httpPort && httpPort !== 80 ? `:${httpPort}` : "";
+    return `Domain: http://${publicHost}${portSuffix}`;
+  }
+  return `Domain: http://localhost${httpPort ? `:${httpPort}` : ""}`;
+}
+
 export const networksCommand = addProjectOption(
   attachNoPositionalHint(new Command("networks")),
   "networks",
@@ -476,11 +499,7 @@ export const networksCommand = addProjectOption(
       }
       printBoxedHeader(
         nativeStates ? "🌐  SERVICE ADDRESSES" : "🌐  TRAEFIK NETWORKS",
-        nativeStates
-          ? "Local processes (no Docker, no Tilt)"
-          : baseDomain
-            ? `Domain: http://${baseDomain}:${httpPort}`
-            : `Base URL: ${process.env.FLISK_SERVICE_BASE_URL}`,
+        formatNetworksHeaderSubtitle(Boolean(nativeStates), baseDomain, httpPort),
         DEFAULT_BOX_WIDTH,
       );
 

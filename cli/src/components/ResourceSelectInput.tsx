@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ResourceSelectInputProps } from "../types/index.js";
 import { useTUITheme } from "./ui-theme.js";
 
-// Keys match what ink-select-input handled: up/down or k/j (wrapping), 1-9 to pick, Enter to select.
+// Handles up/down or k/j (wrapping) and Enter to select; digit keys 1-5 are reserved for TUIApp tab switching.
 export const ResourceSelectInput: React.FC<ResourceSelectInputProps> = ({
   items,
   onSelect,
@@ -44,10 +44,6 @@ export const ResourceSelectInput: React.FC<ResourceSelectInputProps> = ({
         setSelected((i) => (i === 0 ? items.length - 1 : i - 1));
       if ((plainKey && input === "j") || key.downArrow)
         setSelected((i) => (i === items.length - 1 ? 0 : i + 1));
-      if (/^[1-9]$/.test(input)) {
-        const item = items[Number(input) - 1];
-        if (item) onSelect(item);
-      }
       const current = items[selected];
       if (key.return && current) onSelect(current);
     },

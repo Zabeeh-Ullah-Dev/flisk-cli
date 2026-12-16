@@ -6,7 +6,7 @@ import { cwd } from "node:process";
 import chalk from "chalk";
 import { Command } from "commander";
 import { normalizeProjectConfig, validateProjectConfig } from "../generator/project-config.js";
-import { generateMasterConfigs, readProjectConfig } from "../generator/template-engine.js";
+import { generateMasterConfigs, projectNeedsContainerFiles, readProjectConfig, } from "../generator/template-engine.js";
 import { claudeGuardHookNeedsWiring, installAgentSkills, PROJECT_CLAUDE_SETTINGS, } from "../utils/agent-skills.js";
 import { writeTextFileAtomic } from "../utils/atomic-write.js";
 import { addYesOption } from "../utils/command-helpers.js";
@@ -257,7 +257,9 @@ export const projectCommand = addYesOption(new Command("project"))
                 else
                     throw error;
             }
-            const missingFiles = MASTER_CONFIG_FILES.filter((f) => !existsSync(join(projectRoot, ".flisk", ".flisk-out", f)));
+            const missingFiles = projectNeedsContainerFiles(projectRoot)
+                ? MASTER_CONFIG_FILES.filter((f) => !existsSync(join(projectRoot, ".flisk", ".flisk-out", f)))
+                : [];
             const skipped = projectConfig
                 ? discoverResourcesWithProblems(projectRoot).problems.map((problem) => ({
                     file: relative(projectRoot, problem.path).replaceAll("\\", "/"),
@@ -381,9 +383,13 @@ export const projectCommand = addYesOption(new Command("project"))
             if (autoEnabledStacks.length > 0 && !quiet) {
                 showDetail(`Auto-enabled discovered service stacks: ${autoEnabledStacks.join(", ")}`, 0);
             }
-            if (!quiet)
-                showStep("\n📋 Regenerating master configuration files...\n");
-            await generateMasterConfigs(projectRoot, { quiet });
+            const needsContainerFiles = projectNeedsContainerFiles(projectRoot);
+            const generatedFiles = needsContainerFiles ? [...MASTER_CONFIG_FILES] : [];
+            if (needsContainerFiles) {
+                if (!quiet)
+                    showStep("\n📋 Regenerating master configuration files...\n");
+                await generateMasterConfigs(projectRoot, { quiet });
+            }
             const env = {
                 created: ensureEnvFile(projectRoot, envKeyOptions(projectRoot)),
                 added: [],
@@ -403,21 +409,26 @@ export const projectCommand = addYesOption(new Command("project"))
                 showSuccess(`Added to .gitignore: ${ignored.join(", ")}`);
             }
             if (!quiet) {
-                console.log(chalk.green("\n✅ Project configuration regenerated!"));
-                showDetail("\nGenerated in .flisk/.flisk-out/:", 0);
-                for (const file of MASTER_CONFIG_FILES) {
-                    showDetail(`- ${file}`);
+                if (needsContainerFiles) {
+                    console.log(chalk.green("\n✅ Project configuration regenerated!"));
+                    showDetail("\nGenerated in .flisk/.flisk-out/:", 0);
+                    for (const file of generatedFiles)
+                        showDetail(`- ${file}`);
+                    showDetail("\nRuntime readiness:", 0);
+                    for (const line of runtimeNextSteps)
+                        showDetail(line, 0);
                 }
-                showDetail("\nRuntime readiness:", 0);
-                for (const line of runtimeNextSteps)
-                    showDetail(line, 0);
+                else {
+                    console.log(chalk.green("\n✅ Project configuration refreshed!"));
+                    showDetail("Run flisk up to start local processes.", 0);
+                }
             }
             return {
                 data: {
                     action: "regenerated",
                     projectRoot,
                     autoEnabledStacks,
-                    generatedFiles: [...MASTER_CONFIG_FILES],
+                    generatedFiles,
                     env,
                     gitignoreAdded: ignored,
                     runtime,

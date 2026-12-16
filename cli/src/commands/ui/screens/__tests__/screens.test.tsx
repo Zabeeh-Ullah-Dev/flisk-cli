@@ -229,6 +229,17 @@ describe("screen bodies", () => {
       props: {},
       want: ["services/shop/orders-api/service.json", '"appType": "backend"'],
     },
+    {
+      name: "renders a fallback instead of throwing when the selected service has no parsed config",
+      tab: "config",
+      props: {
+        selectedServiceData: {
+          service: { ...service, config: undefined },
+          metadata: resourceMeta,
+        },
+      },
+      want: ["services/shop/orders-api/service.json", "No configuration available"],
+    },
   ])("$tab: $name", ({ tab, props, want }) => {
     const output = renderScreen(TUI_SCREENS[tab], props);
     for (const text of want) expect(output).toContain(text);

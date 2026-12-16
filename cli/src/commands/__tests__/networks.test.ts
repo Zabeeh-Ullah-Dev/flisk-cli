@@ -319,14 +319,16 @@ describe("networksCommand and helpers", () => {
       expect(portAssignment.checkPortStatus).not.toHaveBeenCalled();
     });
 
-    it("returns running on 2xx/3xx HTTP status and stopped on 4xx/5xx", async () => {
+    it("returns running for any HTTP reply, including 4xx and 5xx, and stopped only without a reply", async () => {
       const statuses = [
         [200, "running"],
         [302, "running"],
+        [400, "running"],
         [401, "running"],
         [403, "running"],
-        [404, "stopped"],
-        [502, "stopped"],
+        [404, "running"],
+        [500, "running"],
+        [502, "running"],
       ] as const;
       for (const [status, expected] of statuses) {
         vi.mocked(globalThis.fetch).mockResolvedValueOnce(new Response(null, { status }));
@@ -433,10 +435,11 @@ describe("networksCommand and helpers", () => {
       await networksCommand.parseAsync(["node", "flisk"], { from: "node" });
 
       const output = stripVTControlCharacters(lines.join("\n"));
+      expect(output).toContain("Base URL: https://demo.test:9000");
       expect(output).toMatch(/https:\/\/api\.demo\.test:9000\/api\/vote\/(\s|$)/);
     });
 
-    it("follows FLISK_PUBLIC_HOST like flisk up", async () => {
+    it("follows FLISK_PUBLIC_HOST like flisk up and shows it in the header", async () => {
       setupProject("flisk-project", [{ name: "vote", appType: "bring-your-own", port: 80 }]);
       vi.stubEnv("FLISK_SERVICE_BASE_URL", undefined);
       vi.stubEnv("FLISK_PUBLIC_HOST", "https://public.test:8443");
@@ -446,7 +449,55 @@ describe("networksCommand and helpers", () => {
       await networksCommand.parseAsync(["node", "flisk"], { from: "node" });
 
       const output = stripVTControlCharacters(lines.join("\n"));
+      expect(output).toContain("Base URL: https://public.test:8443");
+      expect(output).not.toContain("Base URL: undefined");
       expect(output).toMatch(/api\.public\.test/);
+    });
+
+    it("shows host-only FLISK_PUBLIC_HOST in the header instead of Base URL: undefined", async () => {
+      setupProject("flisk-project", [{ name: "orders-api", appType: "backend", port: 4000 }]);
+      vi.stubEnv("FLISK_SERVICE_BASE_URL", undefined);
+      vi.stubEnv("FLISK_PUBLIC_HOST", "myproj.localhost");
+      mockDockerDown();
+      const lines = captureLogLines();
+
+      await networksCommand.parseAsync(["node", "flisk"], { from: "node" });
+
+      const output = stripVTControlCharacters(lines.join("\n"));
+      expect(output).toContain("Domain: http://myproj.localhost");
+      expect(output).not.toContain("Base URL: undefined");
+      expect(output).toContain("http://api.myproj.localhost/api/orders");
+    });
+
+    it("includes non-80 ingress port for host-only FLISK_PUBLIC_HOST and keeps explicit ports", async () => {
+      setupProject("flisk-project", [{ name: "orders-api", appType: "backend", port: 4000 }]);
+      vi.mocked(hostPortPlan.createHostPortPlan).mockResolvedValue({
+        ingressHttp: 8080,
+        ingressHttps: 8443,
+        postgres: 5432,
+        requested: { ingressHttp: 8080, ingressHttps: 8443, postgres: 5432 },
+        explicit: { ingressHttp: false, ingressHttps: false, postgres: false },
+        reason: { ingressHttp: "default", ingressHttps: "default", postgres: "default" },
+      });
+      vi.stubEnv("FLISK_SERVICE_BASE_URL", undefined);
+      vi.stubEnv("FLISK_PUBLIC_HOST", "myproj.localhost");
+      mockDockerDown();
+      const lines = captureLogLines();
+
+      await networksCommand.parseAsync(["node", "flisk"], { from: "node" });
+
+      const output = stripVTControlCharacters(lines.join("\n"));
+      expect(output).toContain("Domain: http://myproj.localhost:8080");
+      expect(output).not.toContain("Base URL: undefined");
+
+      vi.stubEnv("FLISK_PUBLIC_HOST", "myproj.localhost:9090");
+      const explicitLines = captureLogLines();
+
+      await networksCommand.parseAsync(["node", "flisk"], { from: "node" });
+
+      const explicitOutput = stripVTControlCharacters(explicitLines.join("\n"));
+      expect(explicitOutput).toContain("Domain: http://myproj.localhost:9090");
+      expect(explicitOutput).not.toContain(":9090:8080");
     });
 
     it("gives a webUi bring-your-own service no IP loopback URL on Windows", async () => {

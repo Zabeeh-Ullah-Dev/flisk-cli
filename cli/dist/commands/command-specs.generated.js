@@ -234,7 +234,7 @@ export const COMMAND_SPECS = [
             },
             {
                 flags: "--wait-timeout <seconds>",
-                description: "With --wait: seconds to wait for a healthy stack, 1 to 21600 (default 1800)",
+                description: "With --wait: seconds to wait for a healthy stack, 1 to 21600 (default 1800). When given, it also caps local-process readiness (default 60s, or FLISK_UP_READY_TIMEOUT_MS)",
             },
         ],
         arguments: [
@@ -2239,7 +2239,7 @@ export const COMMAND_SPECS = [
         ],
         helpTexts: {
             after: [
-                "\nExamples:\n  flisk run orders-api -- printenv DATABASE_URL\n  flisk run orders-api -- bun run seed\n  flisk run orders-api -- sh",
+                "\nJSON mode stops the command after 10 minutes or when stdout or stderr exceeds 32 MiB.\n\nExamples:\n  flisk run orders-api -- printenv DATABASE_URL\n  flisk run orders-api -- bun run seed\n  flisk run orders-api -- sh",
             ],
         },
         subcommands: [],

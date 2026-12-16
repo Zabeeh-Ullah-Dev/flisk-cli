@@ -173,3 +173,42 @@ it("clamps the selection when the list shrinks before Enter", async () => {
   );
   expect(selected).toEqual(["item-0"]);
 });
+
+it("ignores digit keys 1-9 so TUI tab shortcuts never select list items", async () => {
+  const streams = createStreams(80);
+  Object.assign(streams.stdin, { ref: () => {}, unref: () => {} });
+  const selected: string[] = [];
+  const items = [
+    { value: "shop", label: "shop" },
+    { value: "billing", label: "billing" },
+    { value: "admin", label: "admin" },
+  ];
+  const app = render(
+    <ResourceSelectInput
+      items={items}
+      onSelect={(item) => selected.push(item.value)}
+      highlightedIndex={0}
+      width={80}
+    />,
+    { ...streams, exitOnCtrlC: false, patchConsole: false },
+  );
+  try {
+    await app.waitUntilRenderFlush();
+    for (const digit of ["1", "2", "3", "4", "5", "9"]) {
+      streams.stdin.write(digit);
+      await new Promise((resolve) => setTimeout(resolve, 15));
+    }
+    expect(selected).toEqual([]);
+
+    streams.stdin.write("j");
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    streams.stdin.write("\r");
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    expect(selected).toEqual(["billing"]);
+  } finally {
+    app.unmount();
+    streams.stdin.destroy();
+    streams.stdout.destroy();
+    streams.stderr.destroy();
+  }
+});
