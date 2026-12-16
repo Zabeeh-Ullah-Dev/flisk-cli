@@ -216,6 +216,27 @@ describe("checkWindowsHostConfiguration", () => {
     expect(powershell?.[1][2]).toContain("$ports = '5432'");
   });
 
+  it("reads the Win32_Service table once, before the per-connection loop", async () => {
+    mocks.probeHostPort.mockImplementation(async (port: number) =>
+      port === 80 || port === 5432 ? "in-use" : "free",
+    );
+    mocks.findProjectRoot.mockReturnValue("C:\\work\\shop");
+    mocks.getProjectName.mockReturnValue("shop");
+    stubCommands({
+      netsh: NO_EXCLUSIONS,
+      "docker.exe": "",
+      "powershell.exe": "80: PID 4\n5432: PID 4242\n",
+    });
+    await checkWindowsHostConfiguration();
+    const powershell = mocks.execFileAsync.mock.calls.find(([file]) => file === "powershell.exe");
+    const script = String(powershell?.[1][2]);
+    expect(script.indexOf("Get-CimInstance Win32_Service")).toBeLessThan(
+      script.indexOf("foreach ($port in $ports)"),
+    );
+    // Only one service-table query may exist, so a per-connection query cannot creep back in.
+    expect(script.split("Get-CimInstance Win32_Service").length - 1).toBe(1);
+  });
+
   it("falls back to a netstat hint when the owners cannot be read", async () => {
     mocks.probeHostPort.mockImplementation(async (port: number) =>
       port === 443 ? "in-use" : "free",

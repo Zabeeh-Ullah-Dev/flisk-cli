@@ -453,9 +453,10 @@ describe("shell completion candidates", () => {
       expect(typeValuesOf(shell, "--framework", "frontend"), shell).toEqual(
         Object.keys(FRONTEND_FRAMEWORKS),
       );
-      expect(typeValuesOf(shell, "--framework", "backend"), shell).toEqual(
-        Object.keys(BACKEND_FRAMEWORKS),
-      );
+      expect(typeValuesOf(shell, "--framework", "backend"), shell).toEqual([
+        ...Object.keys(BACKEND_FRAMEWORKS),
+        "fastapi",
+      ]);
       expect(typeValuesOf(shell, "--framework", "database"), shell).toEqual([
         "postgres",
         "redis",

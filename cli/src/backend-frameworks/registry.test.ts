@@ -93,10 +93,10 @@ describe("getBackendFramework", () => {
     expect(error).toBeInstanceOf(FliskError);
     const fliskError = error as FliskError;
     expect(fliskError.message).toBe(
-      'Unknown backend framework "django". Supported frameworks: hono, express, elysia, fastify, h3, koa, nestjs.',
+      'Unknown backend framework "django". Supported frameworks: hono, express, elysia, fastify, h3, koa, nestjs, fastapi.',
     );
     expect(fliskError.suggestions).toEqual([
-      "Use one of: hono, express, elysia, fastify, h3, koa, nestjs",
+      "Use one of: hono, express, elysia, fastify, h3, koa, nestjs, fastapi",
       "Omit --framework to use hono",
     ]);
   });
@@ -108,7 +108,7 @@ describe("getBackendFramework", () => {
     } catch (caught) {
       expect((caught as FliskError).suggestions).toEqual([
         'Did you mean "express"?',
-        "Use one of: hono, express, elysia, fastify, h3, koa, nestjs",
+        "Use one of: hono, express, elysia, fastify, h3, koa, nestjs, fastapi",
         "Omit --framework to use hono",
       ]);
     }
@@ -233,6 +233,23 @@ describe("resolveBackendFramework", () => {
       expect(() => resolveBackendFramework("backend", "sinatra")).toThrow(
         'Unknown backend framework "sinatra".',
       );
+      // Flask is a hint for Python, not its scaffold: the Python provider builds FastAPI.
+      expect(() => resolveBackendFramework("backend", "flask")).toThrow(
+        'Unknown backend framework "flask".',
+      );
+    });
+
+    it("accepts fastapi as the Python backend, with no framework provider of its own (#548)", () => {
+      expect(() => getBackendFramework("fastapi")).toThrow(
+        '"fastapi" is the python backend, not a framework provider.',
+      );
+      expect(resolveBackendFramework("backend", "fastapi")).toBeUndefined();
+      expect(
+        resolveBackendFramework("backend", "FastAPI", { id: "python", createFiles: () => {} }),
+      ).toBeUndefined();
+      expect(() =>
+        resolveBackendFramework("backend", "fastapi", { id: "go", createFiles: () => {} }),
+      ).toThrow("--framework fastapi runs on python, not go.");
     });
   });
 });
