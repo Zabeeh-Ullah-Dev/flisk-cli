@@ -1627,6 +1627,21 @@ export const resourceCommand = addProjectOption(addResourceListHint(addYesOption
                 ]);
             }
         }
+        // The Prisma migrator is scaffolded next to the new API as `<name>-migrator`. An existing resource with that name
+        // (or a folder in its place) would be rewritten into a migrator, so refuse before anything is planned (#799).
+        if (!shouldRegisterExisting &&
+            resourceType === "backend" &&
+            requestedFeatures.includes("prisma")) {
+            const migratorName = `${resourceName}-migrator`;
+            const migratorDir = resolve(projectRoot, `services/${stackName}/${migratorName}`);
+            const migratorOwner = allResources.find((existing) => existing.name === migratorName || resolve(existing.path) === migratorDir);
+            if (migratorOwner || existsSync(migratorDir)) {
+                throw new FliskError(`--feature prisma would write the migrator ${migratorName} over an existing ${migratorOwner ? "resource" : "folder"} at ${relative(projectRoot, migratorDir)}.`, [
+                    `Remove or rename ${migratorName} first, or pick another resource name`,
+                    "Or leave --feature prisma out",
+                ]);
+            }
+        }
         // Registering an existing inference server without --port keeps the port its service.json already has.
         const existingInferencePort = isInference && !options.port ? previousResourcePort : undefined;
         const existingAppType = effectiveManifestType(existingRegistrationManifest);
