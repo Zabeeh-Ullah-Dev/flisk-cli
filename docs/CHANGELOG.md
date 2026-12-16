@@ -4,7 +4,7 @@ Notable changes to the `flisk` CLI. Versions match [npm](https://www.npmjs.com/p
 
 ## Unreleased
 
-- `flisk wait --timeout N` now ends at its deadline even when a status snapshot never answers, for example when Tilt or a health probe stops responding after a resource is added to a running Docker stack. The timeout error names the services that were not confirmed and says the snapshot timed out, and `--json` returns the `WAIT_TIMEOUT` envelope in the same bound (#983).
+- `flisk wait --timeout N` now ends at its deadline even when a status snapshot never answers, for example when Tilt or a health probe stops responding after a resource is added to a running Docker stack. The timeout error names the services that were not confirmed and says the snapshot timed out, and `--json` returns the `WAIT_TIMEOUT` envelope in the same bound. Log collection after that snapshot timeout gets a one second grace, so a stalled log lookup cannot hold the envelope for the full log fetch timeout (#983).
 - `flisk stack --resources` now checks that every selected `service.json` can be written before it changes any, so a read-only manifest fails the command with a clear error instead of leaving earlier resources updated behind an `INTERNAL` error (#801).
 - `flisk stack` now rejects `--list` combined with a stack name or `--resources` instead of silently dropping them and printing a listing (#802).
 - An extra positional argument in text mode, for example `flisk version extra` or `flisk doctor extra`, now prints the styled error with a suggestions block pointing at the command's `--help`, like an unknown command or option, instead of the bare `error: too many arguments...` line. Exit code 2 and the `--json` USAGE envelope are unchanged (#468).
