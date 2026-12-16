@@ -195,7 +195,12 @@ function migrateLegacyPremiumCache(key) {
         // note tells users old premium-* cache folders can be deleted.
     }
 }
+// Only a fresh grant is worth retaining: the live reader already treats a
+// grant older than CACHE_TTL_MS as expired, so keeping one here would pin
+// its cache directory in place indefinitely after a denial.
 function isGrantedAccessFile(path) {
+    if (!isCacheFresh(path))
+        return false;
     try {
         const cached = JSON.parse(readFileSync(path, "utf-8"));
         return cached.granted === true;
@@ -207,8 +212,9 @@ function isGrantedAccessFile(path) {
 /**
  * Removes what a denied key must not leave behind (#979): denied or
  * unreadable `*-access.json` entries, and, when the bundle itself was
- * denied, the stale tarball and its extraction. Granted access entries for
- * other resources (for example a ddd-only key) are kept. The cache
+ * denied, the stale tarball and its extraction. Fresh granted access
+ * entries for other resources (for example a ddd-only key) are kept, while
+ * expired grants are pruned like denials. The cache
  * directory itself is removed once nothing is left in it; unknown files
  * are never deleted, so a directory holding some stays, hashed and 0700.
  */
