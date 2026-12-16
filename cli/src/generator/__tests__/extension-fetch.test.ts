@@ -804,6 +804,42 @@ describe("premium cache privacy (#979)", () => {
     expect(cacheEntries().filter((entry) => entry.startsWith("premium-"))).toEqual([]);
   });
 
+  it("prunes an expired DDD grant and its directory when the bundle is denied", async () => {
+    process.env.FLISK_LICENSE_KEY = LICENSE_KEY_DENIED;
+    const cacheDir = premiumDirFor(LICENSE_KEY_DENIED);
+    mkdirSync(cacheDir, { recursive: true });
+    const accessPath = join(cacheDir, "ddd-access.json");
+    writeFileSync(
+      accessPath,
+      JSON.stringify({
+        granted: true,
+        checked: new Date(Date.now() - 13 * 60 * 60 * 1000).toISOString(),
+      }),
+    );
+    const longAgo = new Date(Date.now() - 13 * 60 * 60 * 1000);
+    utimesSync(accessPath, longAgo, longAgo);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("denied", { status: 403 })));
+
+    const { applyPremiumOverlay } = await import("../extension-fetch.js");
+    expect(await applyPremiumOverlay(projectRoot, destDir)).toBe(false);
+    expect(cacheEntries().filter((entry) => entry.startsWith("premium-"))).toEqual([]);
+  });
+
+  it("keeps a fresh DDD grant when the bundle is denied", async () => {
+    process.env.FLISK_LICENSE_KEY = LICENSE_KEY_DENIED;
+    const cacheDir = premiumDirFor(LICENSE_KEY_DENIED);
+    mkdirSync(cacheDir, { recursive: true });
+    const accessPath = join(cacheDir, "ddd-access.json");
+    const content = JSON.stringify({ granted: true, checked: new Date().toISOString() });
+    writeFileSync(accessPath, content);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("denied", { status: 403 })));
+
+    const { applyPremiumOverlay } = await import("../extension-fetch.js");
+    expect(await applyPremiumOverlay(projectRoot, destDir)).toBe(false);
+    expect(readFileSync(accessPath, "utf-8")).toBe(content);
+    expect(cacheEntries()).toEqual([basename(cacheDir)]);
+  });
+
   it("caches a granted live license check privately and reuses it", async () => {
     process.env.FLISK_LICENSE_KEY = LICENSE_KEY_GRANTED;
     const fetchSpy = vi.fn().mockResolvedValue(new Response("granted", { status: 200 }));
