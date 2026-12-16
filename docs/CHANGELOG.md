@@ -5,6 +5,8 @@ Notable changes to the `flisk` CLI. Versions match [npm](https://www.npmjs.com/p
 ## Unreleased
 
 - `flisk create --backend fastapi` and `flisk resource --type backend --framework fastapi` now scaffold the Python backend, the same one `--language python` and `flisk tool add fastapi` build, instead of rejecting the name. `flisk resource --type backend --frameworks` lists `fastapi` with the Python language, and combining it with another `--language` is refused (#548).
+- Local-process projects now honour the documented readiness timeouts: `FLISK_UP_READY_TIMEOUT_MS=120000` changes the "not ready after Ns" limit, and `flisk up --wait --wait-timeout 300` forwards the value to the detached run so a slow local service gets the full 300s instead of failing at the hard-coded 60s. With neither setting given the local default stays 60s; container projects keep their 15-minute default (#809).
+
 - `flisk stack --resources` now checks that every selected `service.json` can be written before it changes any, so a read-only manifest fails the command with a clear error instead of leaving earlier resources updated behind an `INTERNAL` error (#801).
 - `flisk stack` now rejects `--list` combined with a stack name or `--resources` instead of silently dropping them and printing a listing (#802).
 - An extra positional argument in text mode, for example `flisk version extra` or `flisk doctor extra`, now prints the styled error with a suggestions block pointing at the command's `--help`, like an unknown command or option, instead of the bare `error: too many arguments...` line. Exit code 2 and the `--json` USAGE envelope are unchanged (#468).

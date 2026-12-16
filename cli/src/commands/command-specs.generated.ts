@@ -264,7 +264,8 @@ export const COMMAND_SPECS: readonly CommandSpec[] = [
       },
       {
         flags: "--wait-timeout <seconds>",
-        description: "With --wait: seconds to wait for a healthy stack, 1 to 21600 (default 1800)",
+        description:
+          "With --wait: seconds to wait for a healthy stack, 1 to 21600 (default 1800). When given, it also caps local-process readiness (default 60s, or FLISK_UP_READY_TIMEOUT_MS)",
       },
     ],
     arguments: [
