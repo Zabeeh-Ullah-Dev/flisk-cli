@@ -4,6 +4,7 @@ Notable changes to the `flisk` CLI. Versions match [npm](https://www.npmjs.com/p
 
 ## Unreleased
 
+- Docker image builds no longer pass the unsupported `--concurrent-tasks` flag to `bun install` in `install-deps.sh`. On bun 1.3.x the flag's value was read as a package name, so a stray package named `4` was installed with the declared dependencies, and on bun 1.4.x the install failed outright. The supported `--concurrent-scripts` limit is unchanged (#993).
 - `flisk doctor` no longer lists warnings under `Fix first`. Only blocking failures go there; a warning's command (for example the low-disk cleanup) is listed under its own `Warnings` heading. A run whose only findings are warnings now ends with a yellow `⚠ Doctor passed with 1 warning.` instead of a green `✓ Doctor passed.`, so the text no longer contradicts itself. `ready`, the exit code and the JSON `fixFirst` list are unchanged (#126).
 - Bash and PowerShell completion look up the stacks and resources only when the positional or `--stack`/`--only` value needs them, so completing a command or flag name no longer starts `flisk` (#892).
 - Generated `spec.master` quotes `project.name` and `project.version` with the Starlark helper, and Starlark string literals escape control characters, so a version with `'`, `&`, `=` or a trailing backslash is no longer HTML-escaped, and a `discovery.paths` entry with a newline no longer splits the literal across lines (#827).
