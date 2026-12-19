@@ -30,9 +30,10 @@ export {
 } from "./down-networks.js";
 
 // Tilt process lookup and stop
-export type { CommandRunner, ProcessEntry } from "./down-tilt.js";
+export type { CommandRunner, ProcessEntry, WaitForTiltUpExitOptions } from "./down-tilt.js";
 export {
   findProjectTiltUpPids,
+  isProcessAlive,
   lookupProjectTiltUpPids,
   parseProcessTable,
   processExecutable,

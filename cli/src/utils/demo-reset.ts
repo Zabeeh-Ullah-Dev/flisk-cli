@@ -59,12 +59,10 @@ async function stopContainersUnder(folder: string): Promise<string[]> {
 }
 
 async function stopRunningTilt(tiltfile: string): Promise<void> {
-  const { findProjectTiltUpPids, stopProjectTiltUp, waitForTiltUpExit } = await import(
-    "./down-cleanup.js"
-  );
-  if (findProjectTiltUpPids(tiltfile).length === 0) return;
-  stopProjectTiltUp(tiltfile);
-  await waitForTiltUpExit(tiltfile);
+  const { stopProjectTiltUp, waitForTiltUpExit } = await import("./down-cleanup.js");
+  const stopped = stopProjectTiltUp(tiltfile);
+  if (stopped.length === 0) return;
+  await waitForTiltUpExit(tiltfile, stopped);
 }
 
 function runFliskDown(projectDir: string): void {

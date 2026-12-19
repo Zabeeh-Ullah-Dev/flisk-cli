@@ -359,7 +359,7 @@ export interface StackStopOptions {
   platform?: NodeJS.Platform;
   commandRunner?: CommandRunner;
   stopTilt?: (tiltfile: string, platform: NodeJS.Platform, runner: CommandRunner) => number[];
-  waitForTilt?: (tiltfile: string) => Promise<boolean>;
+  waitForTilt?: (tiltfile: string, pids: number[]) => Promise<boolean>;
   stopCompose?: (root: string, runner: CommandRunner) => ComposeFallbackResult;
   stopNative?: (root: string) => Promise<NativeStopResult>;
 }
@@ -407,11 +407,11 @@ export async function stopRunningStack(
       if (pids.length > 0) stopped.push(`tilt up (pid ${pids.join(", ")})`);
       const waitForTilt =
         options.waitForTilt ??
-        ((tiltfile: string) =>
-          waitForTiltUpExit(tiltfile, 8000, (path) =>
-            findProjectTiltUpPids(path, platform, runner),
-          ));
-      await waitForTilt(stack.tiltfile);
+        ((tiltfile: string, stopped: number[]) =>
+          waitForTiltUpExit(tiltfile, stopped, {
+            findPids: (path) => findProjectTiltUpPids(path, platform, runner),
+          }));
+      await waitForTilt(stack.tiltfile, pids);
     } catch (err) {
       return { ok: false, stopped, error: err instanceof Error ? err.message : String(err) };
     }
