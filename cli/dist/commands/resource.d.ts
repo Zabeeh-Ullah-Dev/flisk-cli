@@ -346,6 +346,15 @@ export interface ResourceReport {
     renamedFrom?: string;
     /** The route prefix a frontend is served on (--base-path), normalized with a leading slash. */
     basePath?: string;
+    /**
+     * The Prisma migrator scaffolded with a fresh backend (`--feature prisma`), by name and
+     * project-relative path. It always lands under `services/<stack>/`, even when `--path`
+     * puts the resource elsewhere, so the report names where it went (#799).
+     */
+    migrator?: {
+        name: string;
+        path: string;
+    };
     /** Non-fatal notes, such as a stack name that looks like a typo of an existing one (#4378). */
     warnings?: string[];
 }

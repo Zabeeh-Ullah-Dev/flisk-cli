@@ -1960,6 +1960,18 @@ export const resourceCommand = addProjectOption(addResourceListHint(addYesOption
                     ? { renamedFrom: existingManifestName }
                     : {}),
                 ...(basePath ? { basePath } : {}),
+                // The migrator ignores --path and lands under services/<stack>/ (#799); name it so
+                // a custom-path scaffold does not leave a second resource unannounced.
+                ...(!shouldRegisterExisting &&
+                    resourceType === "backend" &&
+                    requestedFeatures.includes("prisma")
+                    ? {
+                        migrator: {
+                            name: `${resourceName}-migrator`,
+                            path: `services/${stackName}/${resourceName}-migrator`,
+                        },
+                    }
+                    : {}),
                 ...(warnings.length > 0 ? { warnings } : {}),
             };
             return {
@@ -1973,6 +1985,9 @@ export const resourceCommand = addProjectOption(addResourceListHint(addYesOption
         console.log(chalk.gray(`  Stack: ${stackName}`));
         console.log(chalk.gray(`  Port: ${resource.port || (resource.type === DATABASE_RESOURCE_TYPE ? "N/A (database)" : resource.type === "sdk" ? "N/A (SDK)" : "N/A")}`));
         console.log(chalk.gray(`  Path:  ${finalResourcePath}`));
+        if (resource.migrator) {
+            console.log(chalk.gray(`  Migrator: ${resource.migrator.name} at ${resource.migrator.path}`));
+        }
         if (resource.basePath)
             console.log(chalk.gray(`  Route: ${resource.basePath}`));
         if (stackNote)
@@ -2571,6 +2586,9 @@ This file contains the resource configuration for Flisk.
         clearDiscoveryCache();
         console.log(chalk.green("\n✅ Resource created successfully!"));
         console.log(chalk.gray(`\nLocation: ${fullPath}`));
+        if (resource.migrator) {
+            console.log(chalk.gray(`Migrator: ${resource.migrator.name} at ${resolve(projectRoot, resource.migrator.path)}`));
+        }
         for (const wired of wiredLocalFrontends) {
             console.log(chalk.gray(`🔗 Wired ${wired.name} to ${resourceName}: dependsOn, dev proxy and starter page`));
             for (const file of wired.skipped) {
