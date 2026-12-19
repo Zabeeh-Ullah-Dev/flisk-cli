@@ -124,13 +124,88 @@ describe("findProjectTiltUpPids and stopProjectTiltUp", () => {
 });
 
 describe("waitForTiltUpExit", () => {
-  it("resolves true immediately when no pids exist initially", async () => {
-    expect(await waitForTiltUpExit(TILTFILE, 5000, () => [])).toBe(true);
+  it("polls the known pids without spawning, then makes one final process-table check", async () => {
+    const alive = new Set([100, 105]);
+    const findPids = vi.fn(() => [] as number[]);
+    const isAlive = vi.fn((pid: number) => alive.has(pid));
+    const waiting = waitForTiltUpExit(TILTFILE, [100, 105], {
+      timeoutMs: 5000,
+      pollMs: 10,
+      findPids,
+      isAlive,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 35));
+    // Still waiting on the known pids: no process-table spawn yet.
+    expect(findPids).not.toHaveBeenCalled();
+    alive.clear();
+    expect(await waiting).toBe(true);
+    expect(findPids).toHaveBeenCalledTimes(1);
+    expect(findPids).toHaveBeenCalledWith(TILTFILE);
   });
 
-  it("resolves true once the processes are gone and false on timeout", async () => {
-    const seq = [[1], [1], []];
-    expect(await waitForTiltUpExit(TILTFILE, 5000, () => seq.shift() ?? [])).toBe(true);
-    expect(await waitForTiltUpExit(TILTFILE, 300, () => [1])).toBe(false);
+  it("waits on win32 pids too, since liveness needs no process table", async () => {
+    let alive = true;
+    const findPids = vi.fn(() => [] as number[]);
+    const waiting = waitForTiltUpExit(WINDOWS_TILTFILE, [1234], {
+      timeoutMs: 5000,
+      pollMs: 10,
+      findPids,
+      isAlive: () => alive,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 35));
+    expect(findPids).not.toHaveBeenCalled();
+    alive = false;
+    expect(await waiting).toBe(true);
+    expect(findPids).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns false when the known pids outlive the timeout, after one final check", async () => {
+    const findPids = vi.fn(() => [100]);
+    expect(
+      await waitForTiltUpExit(TILTFILE, [100], {
+        timeoutMs: 60,
+        pollMs: 10,
+        findPids,
+        isAlive: () => true,
+      }),
+    ).toBe(false);
+    expect(findPids).toHaveBeenCalledTimes(1);
+  });
+
+  it("trusts the final check over a reused pid that is alive but no longer tilt up", async () => {
+    const findPids = vi.fn(() => [] as number[]);
+    expect(
+      await waitForTiltUpExit(TILTFILE, [100], {
+        timeoutMs: 60,
+        pollMs: 10,
+        findPids,
+        isAlive: () => true,
+      }),
+    ).toBe(true);
+    expect(findPids).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps waiting when the final check finds a different tilt up pid", async () => {
+    const alive = new Set([100, 200]);
+    const findPids = vi.fn<() => number[]>().mockReturnValueOnce([200]).mockReturnValue([]);
+    const waiting = waitForTiltUpExit(TILTFILE, [100], {
+      timeoutMs: 5000,
+      pollMs: 10,
+      findPids,
+      isAlive: (pid) => alive.has(pid),
+    });
+    await new Promise((resolve) => setTimeout(resolve, 35));
+    alive.delete(100);
+    await new Promise((resolve) => setTimeout(resolve, 35));
+    expect(findPids).toHaveBeenCalledTimes(1);
+    alive.delete(200);
+    expect(await waiting).toBe(true);
+    expect(findPids).toHaveBeenCalledTimes(2);
+  });
+
+  it("resolves true with one final check when no pids were stopped", async () => {
+    const findPids = vi.fn(() => [] as number[]);
+    expect(await waitForTiltUpExit(TILTFILE, [], { findPids })).toBe(true);
+    expect(findPids).toHaveBeenCalledTimes(1);
   });
 });
