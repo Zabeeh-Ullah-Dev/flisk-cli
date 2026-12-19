@@ -27,5 +27,24 @@ export declare function tiltUpPidsIn(entries: ProcessEntry[], tiltfilePath: stri
  */
 export declare function findProjectTiltUpPids(tiltfilePath: string, platform?: NodeJS.Platform, commandRunner?: CommandRunner): number[];
 export declare function stopProjectTiltUp(tiltfilePath: string, platform?: NodeJS.Platform, commandRunner?: CommandRunner): number[];
-/** Wait (up to `timeoutMs`) for the `tilt up` processes to exit after TERM, so `tilt down` does not race a live Tilt. */
-export declare function waitForTiltUpExit(tiltfilePath: string, timeoutMs?: number, findPids?: (tiltfilePath: string) => number[]): Promise<boolean>;
+/** True while the process exists (another user's process counts as existing). Spawn-free on every platform. */
+export declare function isProcessAlive(pid: number): boolean;
+/** Seams for {@link waitForTiltUpExit}; the lookups are replaceable so tests spawn nothing. */
+export interface WaitForTiltUpExitOptions {
+    /** Total milliseconds to wait before giving up. Defaults to 8000. */
+    timeoutMs?: number;
+    /** Delay between liveness polls in milliseconds. Defaults to 100. */
+    pollMs?: number;
+    /** The one final process-table check, after the known pids are gone or the timeout passes. */
+    findPids?: (tiltfilePath: string) => number[];
+    /** Process liveness predicate, injectable for tests. */
+    isAlive?: (pid: number) => boolean;
+}
+/**
+ * Wait (up to `timeoutMs`) for the stopped `tilt up` processes to exit after TERM, so `tilt down` does not race a
+ * live Tilt. The caller already knows the pids it stopped, so the wait polls their liveness with no spawns (on
+ * Windows too, where the process table cannot be polled cheaply) and reads the process table once at the end:
+ * that final check catches a `tilt up` started after the stop, and it outranks a known pid that stayed alive only
+ * because the pid was reused by another process.
+ */
+export declare function waitForTiltUpExit(tiltfilePath: string, pids?: number[], options?: WaitForTiltUpExitOptions): Promise<boolean>;

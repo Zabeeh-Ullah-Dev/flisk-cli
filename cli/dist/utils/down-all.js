@@ -310,8 +310,10 @@ export async function stopRunningStack(stack, options = {}) {
             if (pids.length > 0)
                 stopped.push(`tilt up (pid ${pids.join(", ")})`);
             const waitForTilt = options.waitForTilt ??
-                ((tiltfile) => waitForTiltUpExit(tiltfile, 8000, (path) => findProjectTiltUpPids(path, platform, runner)));
-            await waitForTilt(stack.tiltfile);
+                ((tiltfile, stopped) => waitForTiltUpExit(tiltfile, stopped, {
+                    findPids: (path) => findProjectTiltUpPids(path, platform, runner),
+                }));
+            await waitForTilt(stack.tiltfile, pids);
         }
         catch (err) {
             return { ok: false, stopped, error: err instanceof Error ? err.message : String(err) };

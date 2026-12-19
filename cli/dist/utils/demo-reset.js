@@ -46,11 +46,11 @@ async function stopContainersUnder(folder) {
     return stopComposeProjectsUnder(folder).failed.map((entry) => entry.name);
 }
 async function stopRunningTilt(tiltfile) {
-    const { findProjectTiltUpPids, stopProjectTiltUp, waitForTiltUpExit } = await import("./down-cleanup.js");
-    if (findProjectTiltUpPids(tiltfile).length === 0)
+    const { stopProjectTiltUp, waitForTiltUpExit } = await import("./down-cleanup.js");
+    const stopped = stopProjectTiltUp(tiltfile);
+    if (stopped.length === 0)
         return;
-    stopProjectTiltUp(tiltfile);
-    await waitForTiltUpExit(tiltfile);
+    await waitForTiltUpExit(tiltfile, stopped);
 }
 function runFliskDown(projectDir) {
     const [command, ...prefix] = cliInvocation();

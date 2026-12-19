@@ -176,13 +176,47 @@ export function stopProjectTiltUp(tiltfilePath, platform = process.platform, com
     }
     return pids;
 }
-/** Wait (up to `timeoutMs`) for the `tilt up` processes to exit after TERM, so `tilt down` does not race a live Tilt. */
-export async function waitForTiltUpExit(tiltfilePath, timeoutMs = 8000, findPids = findProjectTiltUpPids) {
+/** True while the process exists (another user's process counts as existing). Spawn-free on every platform. */
+export function isProcessAlive(pid) {
+    if (!Number.isInteger(pid) || pid <= 0)
+        return false;
+    try {
+        process.kill(pid, 0);
+        return true;
+    }
+    catch (error) {
+        // EPERM means the process exists, we just lack permission to signal it.
+        return error.code === "EPERM";
+    }
+}
+/**
+ * Wait (up to `timeoutMs`) for the stopped `tilt up` processes to exit after TERM, so `tilt down` does not race a
+ * live Tilt. The caller already knows the pids it stopped, so the wait polls their liveness with no spawns (on
+ * Windows too, where the process table cannot be polled cheaply) and reads the process table once at the end:
+ * that final check catches a `tilt up` started after the stop, and it outranks a known pid that stayed alive only
+ * because the pid was reused by another process.
+ */
+export async function waitForTiltUpExit(tiltfilePath, pids = [], options = {}) {
+    const timeoutMs = options.timeoutMs ?? 8000;
+    const pollMs = options.pollMs ?? 100;
+    const findPids = options.findPids ?? findProjectTiltUpPids;
+    const isAlive = options.isAlive ?? isProcessAlive;
     const deadline = Date.now() + timeoutMs;
-    while (findPids(tiltfilePath).length > 0) {
+    let known = [...new Set(pids)];
+    for (;;) {
+        while (known.some((pid) => isAlive(pid)) && Date.now() < deadline) {
+            await new Promise((resolve) => setTimeout(resolve, Math.min(pollMs, Math.max(0, deadline - Date.now()))));
+        }
+        const remaining = findPids(tiltfilePath);
+        if (remaining.length === 0)
+            return true;
         if (Date.now() >= deadline)
             return false;
-        await new Promise((resolve) => setTimeout(resolve, 250));
+        // The known pids are gone but a different `tilt up` is running for this Tiltfile; wait for that one too.
+        // A remaining pid already proven dead cannot be waited on, so it does not loop the table check.
+        const next = remaining.filter((pid) => !known.includes(pid));
+        if (next.length === 0)
+            return true;
+        known = next;
     }
-    return true;
 }

@@ -52,7 +52,7 @@ export interface StackStopOptions {
     platform?: NodeJS.Platform;
     commandRunner?: CommandRunner;
     stopTilt?: (tiltfile: string, platform: NodeJS.Platform, runner: CommandRunner) => number[];
-    waitForTilt?: (tiltfile: string) => Promise<boolean>;
+    waitForTilt?: (tiltfile: string, pids: number[]) => Promise<boolean>;
     stopCompose?: (root: string, runner: CommandRunner) => ComposeFallbackResult;
     stopNative?: (root: string) => Promise<NativeStopResult>;
 }
