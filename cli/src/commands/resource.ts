@@ -1422,6 +1422,12 @@ export interface ResourceReport {
   renamedFrom?: string;
   /** The route prefix a frontend is served on (--base-path), normalized with a leading slash. */
   basePath?: string;
+  /**
+   * The Prisma migrator scaffolded with a fresh backend (`--feature prisma`), by name and
+   * project-relative path. It always lands under `services/<stack>/`, even when `--path`
+   * puts the resource elsewhere, so the report names where it went (#799).
+   */
+  migrator?: { name: string; path: string };
   /** Non-fatal notes, such as a stack name that looks like a typo of an existing one (#4378). */
   warnings?: string[];
 }
@@ -2603,6 +2609,18 @@ export const resourceCommand = addProjectOption(
             ? { renamedFrom: existingManifestName }
             : {}),
           ...(basePath ? { basePath } : {}),
+          // The migrator ignores --path and lands under services/<stack>/ (#799); name it so
+          // a custom-path scaffold does not leave a second resource unannounced.
+          ...(!shouldRegisterExisting &&
+          resourceType === "backend" &&
+          requestedFeatures.includes("prisma")
+            ? {
+                migrator: {
+                  name: `${resourceName}-migrator`,
+                  path: `services/${stackName}/${resourceName}-migrator`,
+                },
+              }
+            : {}),
           ...(warnings.length > 0 ? { warnings } : {}),
         };
         return {
@@ -2621,6 +2639,11 @@ export const resourceCommand = addProjectOption(
         ),
       );
       console.log(chalk.gray(`  Path:  ${finalResourcePath}`));
+      if (resource.migrator) {
+        console.log(
+          chalk.gray(`  Migrator: ${resource.migrator.name} at ${resource.migrator.path}`),
+        );
+      }
       if (resource.basePath) console.log(chalk.gray(`  Route: ${resource.basePath}`));
 
       if (stackNote) console.log(chalk.yellow(`\n⚠️  ${stackNote}`));
@@ -3393,6 +3416,13 @@ This file contains the resource configuration for Flisk.
       clearDiscoveryCache();
       console.log(chalk.green("\n✅ Resource created successfully!"));
       console.log(chalk.gray(`\nLocation: ${fullPath}`));
+      if (resource.migrator) {
+        console.log(
+          chalk.gray(
+            `Migrator: ${resource.migrator.name} at ${resolve(projectRoot, resource.migrator.path)}`,
+          ),
+        );
+      }
       for (const wired of wiredLocalFrontends) {
         console.log(
           chalk.gray(
