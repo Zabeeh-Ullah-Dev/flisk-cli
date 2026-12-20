@@ -60,7 +60,17 @@
     "legal-pages": "report",
     "crawl-trap": "report",
     "agent-surface": "report",
-    "mcp-server": "report"
+    "mcp-server": "report",
+    "os-command-path": "report",
+    "js-regex-backtracking": "report",
+    "directory-policy": "report",
+    "conflict-markers": "report",
+    "docker-hardening": "report",
+    "workflow-global-install": "report",
+    "workflow-job-permissions": "report",
+    "bidi-chars": "report",
+    "html-sanitization": "report",
+    "privacy-page": "report"
   },
   "report_reasons": {
     "frozen-install": "4 CI installs (npm install on windows and in flisk-import, bun add for Stryker) and 7 template/example package.json files have no lockfile; each needs a CI change that only a green run can prove",
@@ -167,7 +177,6 @@
       "tests/e2e/resource-types/bring-your-own/verify-byo-mixed.sh": 6,
       "tests/e2e/resource-types/bring-your-own/verify-byo-ports.sh": 10,
       "tests/e2e/resource-types/bring-your-own/verify-byo-providers.sh": 10,
-      "tests/e2e/resource-types/combined/run.sh": 5,
       "tests/e2e/resource-types/common.sh": 10,
       "tests/e2e/resource-types/migrator/run.sh": 15,
       "tests/e2e/resource-types/worker/run.sh": 8,
