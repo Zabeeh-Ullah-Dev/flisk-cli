@@ -17,6 +17,7 @@ describe("install-deps.sh bun install flags (#993)", () => {
     const script = readFileSync(resolve(repoRoot, relativePath), "utf-8");
 
     expect(script).not.toContain("--concurrent-tasks");
+    expect(script).toContain('--network-concurrency "$BUN_INSTALL_CONCURRENCY"');
     expect(script).toContain('--concurrent-scripts "$BUN_INSTALL_CONCURRENCY"');
   });
 
