@@ -1,0 +1,1 @@
+- `flisk connect codex` in project scope no longer fails if the global Codex config cannot be read for the optional cwd warning (#1213).

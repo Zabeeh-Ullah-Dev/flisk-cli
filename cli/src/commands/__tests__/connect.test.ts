@@ -293,6 +293,46 @@ describe("flisk connect: Codex", () => {
     expect(clean.next.some((line) => line.includes("sets `cwd`"))).toBe(false);
   });
 
+  it.each([true, false])(
+    "continues with project scope when the global Codex config cannot be read (dryRun=%s)",
+    (dryRun) => {
+      const project = tempDir("flisk-connect-codex-");
+      const home = tempDir("flisk-connect-home-");
+      const globalConfig = path.join(home, ".codex/config.toml");
+      // A directory at the config path makes readFileSync fail without relying on permissions.
+      fs.mkdirSync(globalConfig, { recursive: true });
+
+      const result = connect("codex", project, home, { dryRun });
+
+      expect(result.dryRun).toBe(dryRun);
+      expect(result.changes[0]).toMatchObject({
+        path: path.join(project, ".codex/config.toml"),
+        kind: "mcp",
+        action: "create",
+      });
+      expect(result.next.some((line) => line.includes("sets `cwd`"))).toBe(false);
+      if (dryRun) {
+        expect(snapshot(project)).toEqual({});
+      } else {
+        expect(fs.readFileSync(path.join(project, ".codex/config.toml"), "utf-8")).toBe(
+          tomlServerBlock(),
+        );
+        expect(fs.existsSync(path.join(project, ".agents/skills/flisk-build/SKILL.md"))).toBe(true);
+      }
+      expect(fs.statSync(globalConfig).isDirectory()).toBe(true);
+    },
+  );
+
+  it("does not suppress config read errors when that config is the file being merged", () => {
+    const project = tempDir("flisk-connect-codex-");
+    const home = tempDir("flisk-connect-home-");
+    fs.mkdirSync(path.join(home, ".codex/config.toml"), { recursive: true });
+    fs.mkdirSync(path.join(project, ".codex/config.toml"), { recursive: true });
+
+    expect(() => connect("codex", project, home, { dryRun: true, scope: "global" })).toThrow();
+    expect(() => connect("codex", project, home, { dryRun: true })).toThrow();
+  });
+
   it("--global writes ~/.codex/config.toml without a cwd", () => {
     const home = tempDir("flisk-connect-home-");
     const result = connect("codex", tempDir("flisk-connect-codex-"), home, { scope: "global" });

@@ -274,7 +274,14 @@ function planTomlConfig(file: string, block: string, force: boolean): PlannedWri
 function globalCodexSetsCwd(homeDir: string): boolean {
   const file = path.join(homeDir, ".codex/config.toml");
   if (!existsSync(file)) return false;
-  const lines = readFileSync(file, "utf-8").split("\n");
+  let raw: string;
+  try {
+    raw = readFileSync(file, "utf-8");
+  } catch {
+    // The global cwd check is advisory; a read error must not prevent a project-local connection.
+    return false;
+  }
+  const lines = raw.split("\n");
   const start = lines.findIndex((line) => TOML_HEADER.test(line));
   if (start === -1) return false;
   let end = lines.findIndex((line, index) => index > start && TOML_ANY_HEADER.test(line));
