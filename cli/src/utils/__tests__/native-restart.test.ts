@@ -338,7 +338,13 @@ describe("nativeUpReload (#1320)", () => {
     // A service.local.json that cannot be read must not drop the settings the run already has.
     writeFileSync(join(root, "services", "api", "service.local.json"), "{ broken");
     run.input.selected = [
-      { ...initialResource, config: { ...initialResource.config, env: { GREETING: "local" } } },
+      service(join(root, "services", "api"), "api", {
+        appName: "api",
+        appType: "backend",
+        command: initialResource.config?.command,
+        port: 4199,
+        env: { GREETING: "local" },
+      }),
     ];
     expect(nativeUpReload(run).plans[0]?.env.GREETING).toBe("local");
   });
