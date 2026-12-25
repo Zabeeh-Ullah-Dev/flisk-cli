@@ -4,8 +4,8 @@
  * Puts a repository online with Ship, through the `ship` connector of connectors.flisk.si (connectors ADR 0130 and 0131).
  *
  * The gateway only parks the deploy: it runs after the person approves it on account.flisk.si, and the answer goes to that
- * page, not to us. So the project's newest deployment is remembered first, and a newer one is taken as their yes. It can
- * also be one that somebody started on Ship's page meanwhile, so the messages do not say "approved".
+ * page, not to us. The gateway only tells us what happened to the request (connectors ADR 0154), so the deployments of this
+ * repository are remembered first, and once the request has run, a new one is ours.
  */
 import { stripVTControlCharacters } from "node:util";
 import { CONNECTORS_ORIGIN } from "./flisk-sign-in.js";
@@ -15,8 +15,8 @@ export const APPROVE_URL = "https://account.flisk.si/waiting";
 const REQUEST_TIMEOUT_MS = 30_000;
 /** Ship asks callers not to check more often. */
 const CHECK_EVERY_MS = 10_000;
-/** The gateway drops a deploy that nobody approved after 10 minutes. */
-const APPROVAL_CHECKS = 61;
+/** The gateway drops a deploy that nobody approved after 10 minutes. One minute more, for a yes at the last moment. */
+const APPROVAL_CHECKS = 67;
 /** Ship ends a deploy itself after 15 minutes. */
 const DEPLOY_CHECKS = 100;
 /** Checks in a row that may fail before the command gives up. */
@@ -65,21 +65,17 @@ function refusal({ error, message }) {
         PROJECT_PAGE,
     ]);
 }
-/** One MCP `call` of the ship connector. The access token is only in the header and never in an error. */
-function shipCaller({ accessToken, origin = CONNECTORS_ORIGIN, fetch: fetchFn = fetch, }) {
-    return async (action, args = {}) => {
+/** The access token is only in the header and never in an error. */
+function connectToGateway({ accessToken, origin = CONNECTORS_ORIGIN, fetch: fetchFn = fetch, }) {
+    const notUnderstood = () => new RequestError("SHIP_REFUSED", `${new URL(origin).host} sent an answer this version does not understand`, ["Update Flisk, then run `flisk ship` again"]);
+    const request = async (path, body) => {
         let response;
         let message;
         try {
-            response = await fetchFn(`${origin}/mcp`, {
-                method: "POST",
+            response = await fetchFn(`${origin}${path}`, {
+                method: body ? "POST" : "GET",
                 headers: { "content-type": "application/json", authorization: `Bearer ${accessToken}` },
-                body: JSON.stringify({
-                    jsonrpc: "2.0",
-                    id: 1,
-                    method: "tools/call",
-                    params: { name: "call", arguments: { connector: "ship", action, args } },
-                }),
+                ...(body ? { body: JSON.stringify(body) } : {}),
                 signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
             });
             message = await response.json().catch(() => null);
@@ -93,32 +89,54 @@ function shipCaller({ accessToken, origin = CONNECTORS_ORIGIN, fetch: fetchFn = 
         if (response.status === 429 || response.status >= 500) {
             throw new TemporaryError(`${new URL(origin).host} is busy (HTTP ${response.status})`);
         }
-        const result = isObject(message) && isObject(message.result) ? message.result : null;
-        const content = Array.isArray(result?.content) ? result.content[0] : null;
-        let body = null;
-        try {
-            body = JSON.parse(textOf(content?.text));
-        }
-        catch {
-            // Handled below, together with an answer that is JSON but not an object.
-        }
-        if (!isObject(body)) {
-            throw new RequestError("SHIP_REFUSED", `${new URL(origin).host} sent an answer this version does not understand`, ["Update Flisk, then run `flisk ship` again"]);
-        }
-        if (result?.isError)
-            throw refusal(body);
-        return body;
+        if (!isObject(message))
+            throw notUnderstood();
+        return message;
+    };
+    return {
+        callShip: async (action, args = {}) => {
+            const message = await request("/mcp", {
+                jsonrpc: "2.0",
+                id: 1,
+                method: "tools/call",
+                params: { name: "call", arguments: { connector: "ship", action, args } },
+            });
+            const result = isObject(message.result) ? message.result : null;
+            const content = Array.isArray(result?.content) ? result.content[0] : null;
+            let body = null;
+            try {
+                body = JSON.parse(textOf(content?.text));
+            }
+            catch {
+                // Handled below, together with an answer that is JSON but not an object.
+            }
+            if (!isObject(body))
+                throw notUnderstood();
+            if (result?.isError)
+                throw refusal(body);
+            return body;
+        },
+        readOutcome: async (id) => {
+            const outcome = await request(`/agent/pending/${encodeURIComponent(id)}`);
+            if (outcome.error === "not_found") {
+                throw new RequestError("SHIP_REFUSED", "Flisk cannot find this request any more", [
+                    PROJECT_PAGE,
+                ]);
+            }
+            if (typeof outcome.status !== "string")
+                throw notUnderstood();
+            return outcome;
+        },
     };
 }
 const dataOf = (body) => (isObject(body.result) ? body.result.data : undefined);
-/** The project of this repository, or null when Ship does not have it yet. */
-async function findProject(callShip, repository) {
+/** The projects of this repository. There can be more than one: Ship keeps one for each place it deploys to. */
+async function findProjects(callShip, repository) {
     const projects = dataOf(await callShip("projects"));
     if (!Array.isArray(projects))
         throw new TemporaryError("Ship gave no readable answer");
     const name = repository.toLowerCase();
-    return (projects.find((project) => isObject(project) && textOf(project.repo).toLowerCase() === name) ??
-        null);
+    return projects.filter((project) => isObject(project) && textOf(project.repo).toLowerCase() === name);
 }
 /** Asks `check` every 10 seconds until it has an answer. Null when it never had one. */
 async function waitFor(check, checks, wait) {
@@ -165,44 +183,51 @@ function readFinished(deployment, id) {
     }
     return null;
 }
+const notApproved = () => shipError("NOT_APPROVED", "Nobody approved the deploy within 10 minutes", [
+    "Run `flisk ship` again and approve it in the browser",
+]);
 export async function deployWithShip(options) {
     const { repository, wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)), } = options;
-    const callShip = shipCaller(options);
-    const before = await findProject(callShip, repository);
-    if (before?.status === "queued" || before?.status === "running") {
+    const { callShip, readOutcome } = connectToGateway(options);
+    const before = await findProjects(callShip, repository);
+    if (before.some(({ status }) => status === "queued" || status === "running")) {
         throw shipError("DEPLOY_RUNNING", `A deploy of ${repository} is still running`, [
             "Wait until it is done, then run `flisk ship` again",
             PROJECT_PAGE,
         ]);
     }
     const asked = await callShip("deploy", { repo: repository });
-    if (!isObject(asked.pending)) {
+    const request = isObject(asked.pending) ? textOf(asked.pending.id) : "";
+    if (!request) {
         throw shipError("SHIP_REFUSED", "Ship did not accept the deploy", [PROJECT_PAGE]);
     }
     await options.onApprovalNeeded(APPROVE_URL);
-    let checksWithoutDeploy = 0;
+    const known = new Set(before.map(({ deployment }) => deployment));
+    const findNewDeployment = async () => {
+        const projects = await findProjects(callShip, repository);
+        const started = projects.find(({ deployment }) => textOf(deployment) && !known.has(deployment));
+        return started ? textOf(started.deployment) : null;
+    };
+    let isAnswered = false;
     const id = await waitFor(async () => {
-        const project = await findProject(callShip, repository);
-        const newest = textOf(project?.deployment);
-        if (newest && newest !== before?.deployment)
-            return newest;
-        // Approving makes the project first and the deploy right after it. Without the second, Ship refused it.
-        if (project && !before)
-            checksWithoutDeploy += 1;
-        if (checksWithoutDeploy > 1) {
-            throw shipError("DEPLOY_NOT_STARTED", "You approved it, but Ship could not start", [
-                "Connect a free provider at https://ship.flisk.si, then run `flisk ship` again",
-            ]);
-        }
-        return null;
+        const { status, reason } = await readOutcome(request);
+        if (status === "expired")
+            throw notApproved();
+        isAnswered = status !== "waiting";
+        if (status !== "done" && status !== "failed")
+            return null;
+        // Also after a failure: when Ship answers too late, the deploy may have started all the same.
+        const started = await findNewDeployment();
+        if (started || status === "done")
+            return started;
+        throw shipError("DEPLOY_NOT_STARTED", `You approved it, but the deploy did not start: ${printable(reason) || "no reason given"}`, [PROJECT_PAGE]);
     }, APPROVAL_CHECKS, wait);
     if (!id) {
-        throw shipError("NOT_APPROVED", "No deploy started within 10 minutes", [
-            "Run `flisk ship` again and approve it in the browser",
-            ...(before?.deployment
-                ? []
-                : ["If you did approve it, connect a free provider at https://ship.flisk.si first"]),
-        ]);
+        throw isAnswered
+            ? shipError("DEPLOY_TIMEOUT", "You approved it, but Ship does not show the deploy yet", [
+                PROJECT_PAGE,
+            ])
+            : notApproved();
     }
     options.onStarted();
     const finished = await waitFor(async () => {

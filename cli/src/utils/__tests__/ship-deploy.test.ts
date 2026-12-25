@@ -21,15 +21,22 @@ const shop = (deployment: string | null, status: string | null = "live") => ({
 });
 const LIVE = data({ status: "live", url: "https://shop.flisk.sh" });
 
+const outcome = (status: string, reason?: string): Answer => ({ body: { status, reason } });
+const DONE = outcome("done");
+
 /** Answers each action from its own list; the last answer repeats. */
 function gateway(answers: Record<string, Answer[]>) {
   const calls: { action: string; args: unknown }[] = [];
-  const fetchFn = vi.fn(async (_url: unknown, init?: RequestInit) => {
-    const { action, args } = JSON.parse(String(init?.body)).params.arguments;
+  const fetchFn = vi.fn(async (url: unknown, init?: RequestInit) => {
+    const asked = /\/agent\/pending\/(.+)$/.exec(String(url))?.[1];
+    const { action, args } = asked
+      ? { action: "outcome", args: asked }
+      : JSON.parse(String(init?.body)).params.arguments;
     calls.push({ action, args });
     const list = answers[action] ?? [];
     const answer = list.length > 1 ? list.shift() : list[0];
     if (!answer || answer === "offline") throw new TypeError("fetch failed");
+    if (asked) return Response.json(answer.body, { status: answer.status ?? 200 });
     return Response.json(
       {
         jsonrpc: "2.0",
@@ -62,8 +69,9 @@ function gateway(answers: Record<string, Answer[]>) {
 describe("deployWithShip", () => {
   it("waits for the yes, then for the address", async () => {
     const world = gateway({
-      projects: [data([shop("old")]), data([shop("old")]), data([shop("new", "queued")])],
+      projects: [data([shop("old")]), data([shop("new", "queued")])],
       deploy: [PENDING],
+      outcome: [outcome("waiting"), DONE],
       deployment: [data({ status: "running" }), LIVE],
     });
     expect(await world.deploy()).toEqual({ id: "new", url: "https://shop.flisk.sh/" });
@@ -72,26 +80,23 @@ describe("deployWithShip", () => {
     expect(world.calls.find(({ action }) => action === "deploy")?.args).toEqual({
       repo: "octo/shop",
     });
+    expect(world.calls).toContainEqual({ action: "outcome", args: "p1" });
     expect(world.calls.at(-1)).toEqual({ action: "deployment", args: { id: "new" } });
     expect(world.waits).toEqual([10_000, 10_000, 10_000, 10_000]);
   });
 
   it("goes on after a few checks that got no answer", async () => {
     const world = gateway({
-      projects: [
-        data([]),
-        "offline",
-        refused("upstream", "ship answered 502"),
-        data([shop("new")]),
-      ],
+      projects: [data([]), refused("upstream", "ship answered 502"), data([shop("new")])],
       deploy: [PENDING],
+      outcome: ["offline", DONE],
       deployment: ["offline", LIVE],
     });
     expect(await world.deploy()).toMatchObject({ id: "new" });
   });
 
   it("gives up when no check gets an answer", async () => {
-    const world = gateway({ projects: [data([]), "offline"], deploy: [PENDING] });
+    const world = gateway({ projects: [data([])], deploy: [PENDING], outcome: ["offline"] });
     await expect(world.deploy()).rejects.toMatchObject({ code: "SHIP_UNREACHABLE" });
     expect(world.waits).toHaveLength(4);
   });
@@ -100,6 +105,7 @@ describe("deployWithShip", () => {
     const world = gateway({
       projects: [data([]), data([shop("new")])],
       deploy: [PENDING],
+      outcome: [DONE],
       deployment: [refused("daily_limit")],
     });
     await expect(world.deploy()).rejects.toMatchObject({
@@ -110,20 +116,13 @@ describe("deployWithShip", () => {
 
   it("does not ask for a second sign-in once the deploy was asked for", async () => {
     const world = gateway({
-      projects: [data([]), { status: 401, body: {} }],
+      projects: [data([])],
       deploy: [PENDING],
+      outcome: [{ status: 401, body: {} }],
     });
     const failure = await world.deploy().catch((error: unknown) => error);
     expect(failure).toMatchObject({ code: "SIGN_IN_ENDED" });
     expect(failure).not.toBeInstanceOf(SignInEndedError);
-  });
-
-  it("names the missing provider when a project never had a deploy", async () => {
-    const world = gateway({ projects: [data([shop(null, null)])], deploy: [PENDING] });
-    await expect(world.deploy()).rejects.toMatchObject({
-      code: "NOT_APPROVED",
-      suggestions: expect.arrayContaining([expect.stringContaining("connect a free provider")]),
-    });
   });
 
   it("asks for nothing while another deploy is running", async () => {
@@ -132,17 +131,85 @@ describe("deployWithShip", () => {
     expect(world.calls).toHaveLength(1);
   });
 
-  it("stops when nobody approves it in 10 minutes", async () => {
-    const world = gateway({ projects: [data([shop("old")])], deploy: [PENDING] });
+  it.each<[string, Answer]>([
+    ["the gateway dropped the request", outcome("expired")],
+    ["it still waits after 10 minutes", outcome("waiting")],
+  ])("stops when nobody approved it: %s", async (_why, answer) => {
+    const world = gateway({
+      projects: [data([shop("old")])],
+      deploy: [PENDING],
+      outcome: [answer],
+    });
     await expect(world.deploy()).rejects.toMatchObject({ code: "NOT_APPROVED" });
-    expect(world.waits.length * 10).toBeGreaterThan(600);
     expect(world.onStarted).not.toHaveBeenCalled();
   });
 
-  it("says that a provider is missing when a new project gets no deploy", async () => {
-    const world = gateway({ projects: [data([]), data([shop(null, null)])], deploy: [PENDING] });
-    await expect(world.deploy()).rejects.toMatchObject({ code: "DEPLOY_NOT_STARTED" });
-    expect(world.waits).toHaveLength(2);
+  it("says at once why Ship refused an approved deploy", async () => {
+    const world = gateway({
+      projects: [data([shop(null, null)])],
+      deploy: [PENDING],
+      outcome: [outcome("failed", "on ship.flisk.si, connect\u001b[2J a free provider")],
+    });
+    await expect(world.deploy()).rejects.toMatchObject({
+      code: "DEPLOY_NOT_STARTED",
+      message:
+        "You approved it, but the deploy did not start: on ship.flisk.si, connect a free provider",
+    });
+    expect(world.waits).toHaveLength(1);
+  });
+
+  it("follows a deploy that started although the gateway got no answer in time", async () => {
+    const world = gateway({
+      projects: [data([shop("old")]), data([shop("new", "running")])],
+      deploy: [PENDING],
+      outcome: [outcome("failed", "ship did not answer in time")],
+      deployment: [LIVE],
+    });
+    expect(await world.deploy()).toMatchObject({ id: "new" });
+  });
+
+  it("never shows an earlier deploy, also with a second project of the same repository", async () => {
+    const other = { ...shop("other"), id: "2" };
+    const world = gateway({
+      projects: [data([other, shop("old")]), data([other, shop("new", "queued")])],
+      deploy: [PENDING],
+      outcome: [DONE],
+      deployment: [LIVE],
+    });
+    expect(await world.deploy()).toMatchObject({ id: "new" });
+  });
+
+  it.each<[string, Answer]>([
+    ["is still running", outcome("running")],
+    ["is done but not in the list", DONE],
+  ])("does not say that nobody approved it when the request %s", async (_when, answer) => {
+    const world = gateway({
+      projects: [data([shop("old")])],
+      deploy: [PENDING],
+      outcome: [answer],
+    });
+    await expect(world.deploy()).rejects.toMatchObject({ code: "DEPLOY_TIMEOUT" });
+  });
+
+  it("stops when the gateway does not know the request", async () => {
+    const world = gateway({
+      projects: [data([])],
+      deploy: [PENDING],
+      outcome: [{ status: 404, body: { error: "not_found" } }],
+    });
+    await expect(world.deploy()).rejects.toMatchObject({
+      code: "SHIP_REFUSED",
+      message: expect.stringContaining("cannot find this request"),
+    });
+  });
+
+  it("does not take a deploy that somebody else started for its own", async () => {
+    const world = gateway({
+      projects: [data([shop("old")]), data([shop("theirs", "running")])],
+      deploy: [PENDING],
+      outcome: [outcome("waiting")],
+    });
+    await expect(world.deploy()).rejects.toMatchObject({ code: "NOT_APPROVED" });
   });
 
   it("shows the reason and the last log lines of a failed deploy, without control characters", async () => {
@@ -150,6 +217,7 @@ describe("deployWithShip", () => {
     const world = gateway({
       projects: [data([]), data([shop("new")])],
       deploy: [PENDING],
+      outcome: [DONE],
       deployment: [data({ status: "failed", reason: "build\u001b[2J failed", log })],
     });
     const failure = await world.deploy().catch((error: unknown) => error as Error);
@@ -164,6 +232,7 @@ describe("deployWithShip", () => {
     const world = gateway({
       projects: [data([]), data([shop("new")])],
       deploy: [PENDING],
+      outcome: [DONE],
       deployment: [data({ status: "failed", log: " [31mnpm ERR! [0m took [5m] [1;32mok" })],
     });
     await expect(world.deploy()).rejects.toThrow("The deploy failed\nnpm ERR! took [5m]ok");
@@ -177,6 +246,7 @@ describe("deployWithShip", () => {
     const world = gateway({
       projects: [data([]), data([shop("new")])],
       deploy: [PENDING],
+      outcome: [DONE],
       deployment: [deployment],
     });
     await expect(world.deploy()).rejects.toMatchObject({ code });

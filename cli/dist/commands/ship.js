@@ -195,7 +195,7 @@ async function deploy({ repository }, tokens, canOpen, dependencies) {
             console.log(isOpened
                 ? `Approve it in your browser: ${url}`
                 : `Open this address and approve it: ${url}`);
-            console.log(chalk.gray("Waiting for your approval... If that page shows an error, press Ctrl+C."));
+            console.log(chalk.gray("Waiting for your approval..."));
         },
         onStarted: () => console.log(`Deploying ${repository}...`),
     });
