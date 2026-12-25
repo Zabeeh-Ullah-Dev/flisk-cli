@@ -1229,4 +1229,20 @@ describe("restart command unit tests", () => {
       "tubehaus",
     );
   });
+
+  it("rejects --rebuild and --port on local-process projects with exit 2 (#1319)", async () => {
+    discovery.createDiscoveryContext.mockReturnValue({
+      resources: [{ name: "api", config: { appName: "api", command: "node api.js" } }],
+    });
+
+    const rebuildJson = await runRestart(["api", "--rebuild", "--json"]);
+    expect(rebuildJson.exitCode).toBe(2);
+    expect(rebuildJson.envelope?.errors[0]?.code).toBe("USAGE");
+    expect(rebuildJson.envelope?.errors[0]?.message).toContain("--rebuild");
+
+    const portText = await runRestart(["api", "--port", "10350"]);
+    expect(portText.exitCode).toBe(2);
+    expect(portText.stderr).toContain("--port");
+    expect(nativeRuntime.requestNativeRestart).not.toHaveBeenCalled();
+  });
 });
