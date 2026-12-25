@@ -251,7 +251,8 @@ describe("flisk stack command scriptability", () => {
       ],
       unassigned: [],
       stack: "backend",
-      assigned: [{ name: "api" }, { name: "fresh" }, { name: "web" }],
+      // web was in backend already, so it did not change (#802).
+      assigned: [{ name: "api" }, { name: "fresh" }],
     });
     const listed = runFlisk(root, ["stack", "--list", "--json"]);
     expect(JSON.parse(result.stdout).data.stacks).toEqual(JSON.parse(listed.stdout).data.stacks);
@@ -334,4 +335,34 @@ describe("flisk stack command scriptability", () => {
       { name: "new-stack", resourceCount: 1 },
     ]);
   });
+
+  it.each([
+    { stack: undefined, args: ["--remove"], field: "removed", text: "api has no stack" },
+    { stack: "main", args: ["main", "--move"], field: "assigned", text: "already in stack main" },
+  ])(
+    "leaves a resource that is already there alone: $args (#802)",
+    ({ stack, args, field, text }) => {
+      const root = createProject();
+      const api = addResource(root, "api", stack);
+      const web = addResource(root, "web", "legacy");
+      if (!stack) {
+        const { stack: _none, ...manifest } = JSON.parse(fs.readFileSync(api, "utf8"));
+        fs.writeFileSync(api, JSON.stringify(manifest));
+      }
+      const before = fs.readFileSync(api, "utf8");
+      const command = ["stack", ...args, "--yes", "--resources"];
+
+      const human = runFlisk(root, [...command, "api"]);
+      expect(human.status).toBe(0);
+      expect(human.stdout).toContain(`No change: `);
+      expect(human.stdout).toContain(text);
+      expect(human.stdout).not.toContain("Updated");
+
+      const both = runFlisk(root, [...command, "api", "web", "--json"]);
+      const changed = JSON.parse(both.stdout).data[field];
+      expect(changed.map((resource: { name: string }) => resource.name)).toEqual(["web"]);
+      expect(fs.readFileSync(api, "utf8")).toBe(before);
+      expect(fs.readFileSync(web, "utf8")).not.toContain("legacy");
+    },
+  );
 });

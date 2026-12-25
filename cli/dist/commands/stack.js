@@ -130,6 +130,19 @@ export const stackCommand = addYesOption(new Command("stack"))
             }
             selectedResources = promptedResources;
         }
+        // A resource that is already where it was asked to go is named, not rewritten and not counted (#802).
+        const resourceByPath = new Map(discovery.resources.map((r) => [r.configPath, r]));
+        // Under --remove an empty "stack" still counts as a change: the field is deleted.
+        const isUnchanged = (path) => resourceByPath.get(path)?.stack === (targetStack ?? undefined);
+        for (const path of selectedResources.filter(isUnchanged)) {
+            const name = resourceByPath.get(path)?.name ?? path;
+            showDetail(options.remove
+                ? `No change: ${name} has no stack.`
+                : `No change: ${name} is already in stack ${targetStack}.`, 0);
+        }
+        selectedResources = selectedResources.filter((path) => !isUnchanged(path));
+        if (selectedResources.length === 0)
+            return report([], targetStack);
         showDetail(options.remove
             ? `\nWill remove the stack field from ${formatCount(selectedResources.length, "resource")}.`
             : `\nWill set "stack": "${targetStack}" on ${formatCount(selectedResources.length, "resource")}.`, 0);
