@@ -29,7 +29,7 @@ The environment's setup script (Environments → setup script) runs with interne
 ```bash
 #!/usr/bin/env bash
 set -euo pipefail
-npm install -g bun @flisk-sh/flisk
+npm install -g --allow-scripts=bun bun @flisk-sh/flisk
 
 # Outside the repo, so the generated services stay out of the task's diff.
 mkdir -p "$HOME/flisk-agent" && cd "$HOME/flisk-agent"
@@ -65,7 +65,7 @@ nohup flisk up --json >> up.log 2>&1 &
 #!/usr/bin/env bash
 [ "${CLAUDE_CODE_REMOTE:-}" = "true" ] || exit 0
 set -euo pipefail
-command -v bun   >/dev/null 2>&1 || npm install -g bun
+command -v bun   >/dev/null 2>&1 || npm install -g --allow-scripts=bun bun
 command -v flisk >/dev/null 2>&1 || npm install -g @flisk-sh/flisk
 
 cd "$HOME/flisk-agent" 2>/dev/null || { mkdir -p "$HOME/flisk-agent" && cd "$HOME/flisk-agent"; }

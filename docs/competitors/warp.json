@@ -57,7 +57,7 @@
 					{
 						"text": {
 							"file": "README.md",
-							"contains": "an `AGENTS.md` to your project"
+							"contains": "`flisk project` adds an `AGENTS.md`"
 						}
 					}
 				]
