@@ -39,13 +39,9 @@ export function inferNodeProject(cwd: string): InferredNodeProject | null {
   // Monorepos with workspaces are out of scope
   if (pkg.workspaces) return null;
 
-  const script = pkg.scripts?.dev || pkg.scripts?.start;
-  if (!script) return null;
-
-  // Determine package manager from lockfile
-  const manager = detectPackageManager(cwd);
-  const scriptKey = pkg.scripts?.dev ? "dev" : "start";
-  const command = `${manager} run ${scriptKey}`;
+  const start = nodeStartScript(cwd, pkg.scripts);
+  if (!start) return null;
+  const { command, port, scriptKey } = start;
 
   // Service name from package.json name, fallback to folder name
   const serviceName = sanitizeServiceName(pkg.name || basename(cwd));
@@ -60,11 +56,45 @@ export function inferNodeProject(cwd: string): InferredNodeProject | null {
       appName: serviceName,
       appType: "backend",
       command,
-      port: extractPortFromScript(script),
+      port,
     },
   };
 
   return { kind: "service", service, command, script: scriptKey };
+}
+
+/** How a Node folder starts: its `dev` script, else `start`, run with the package manager of its lockfile. */
+export interface NodeStartScript {
+  command: string;
+  /** The port written in the script (`--port 5000`), when there is one. */
+  port: number | undefined;
+  scriptKey: "dev" | "start";
+}
+
+function nodeStartScript(
+  cwd: string,
+  scripts: Record<string, string> | undefined,
+): NodeStartScript | null {
+  const scriptKey = scripts?.dev ? "dev" : "start";
+  const script = scripts?.[scriptKey];
+  if (!script) return null;
+  return {
+    command: `${detectPackageManager(cwd)} run ${scriptKey}`,
+    port: extractPortFromScript(script),
+    scriptKey,
+  };
+}
+
+/** {@link nodeStartScript} of the package.json in `cwd`; null when there is no readable package.json or no such script. */
+export function readNodeStartScript(cwd: string): NodeStartScript | null {
+  try {
+    const pkg = JSON.parse(readFileSync(join(cwd, "package.json"), "utf-8")) as {
+      scripts?: Record<string, string>;
+    } | null;
+    return nodeStartScript(cwd, pkg?.scripts);
+  } catch {
+    return null;
+  }
 }
 
 function detectPackageManager(cwd: string): string {
@@ -75,8 +105,8 @@ function detectPackageManager(cwd: string): string {
 }
 
 function extractPortFromScript(script: string): number | undefined {
-  // Look for --port or -p flag with value
-  const portMatch = script.match(/(?:--port|-p)\s+(\d+)/);
+  // `--port 5000`, `--port=5000`, `-p 5000` or `PORT=5000 node server.js`
+  const portMatch = script.match(/(?:(?:--port|-p)(?:\s+|=)|\bPORT=)(\d+)/);
   if (portMatch) return parseInt(portMatch[1], 10);
   return undefined;
 }
