@@ -1,0 +1,1 @@
+- `flisk resource <name> --register-existing` no longer writes its template over your code. In a folder without a `service.json` it adds only that file, and starts the folder with the `dev` or `start` script of its `package.json`. A folder without such a script is refused, with the command that registers its Dockerfile (#320).

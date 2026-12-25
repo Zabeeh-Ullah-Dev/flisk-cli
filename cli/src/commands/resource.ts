@@ -58,6 +58,7 @@ import {
   type PresetResourceType,
   RESOURCE_CREATE_TYPE_VALUES,
 } from "../types/index.js";
+import { createAdoptedServiceJson, resolveAdoptedStart } from "../utils/adopt-folder.js";
 import {
   addResourceListHint,
   addYesOption,
@@ -112,8 +113,14 @@ import {
   replacementForRemovedType,
 } from "../utils/infra-presets.js";
 import { runJsonCommand } from "../utils/json-command.js";
+import { isNativeContainerService } from "../utils/native-container.js";
 import { isPortListening } from "../utils/native-runtime.js";
-import { isNativeProject, sharedPostgresRefusal } from "../utils/native-service.js";
+import {
+  isNativeProject,
+  isNativeService,
+  isSdkResource,
+  sharedPostgresRefusal,
+} from "../utils/native-service.js";
 import { generateNpmLockfile, LOCKFILE_COMMAND } from "../utils/npm-lockfile.js";
 import { findProjectRoot } from "../utils/paths.js";
 import { assignPort } from "../utils/port-assignment.js";
@@ -1567,7 +1574,10 @@ export const resourceCommand = addProjectOption(
   )
   .option("-p, --path <path>", "Custom path for resource directory")
   .option("--resource-path <path>", "Alias for --path (for backward compatibility)")
-  .option("--register-existing", "Register an existing resource without creating templates")
+  .option(
+    "--register-existing",
+    "Register an existing folder: adds or updates its service.json and changes no other file",
+  )
   .option(
     "--ddd",
     "Scaffold DDD (domain-driven design) folders + path aliases (Premium - requires FLISK_LICENSE_KEY)",
@@ -2139,6 +2149,60 @@ export const resourceCommand = addProjectOption(
         );
       }
 
+      // A folder without a service.json holds the user's own code: registering it writes service.json and nothing else (#320).
+      const adoptedStart =
+        options.registerExisting &&
+        !hasServiceJson &&
+        !isDatabase &&
+        !infraPreset &&
+        resourceType !== BRING_YOUR_OWN_TYPE
+          ? resolveAdoptedStart({
+              resourceName,
+              resourceType,
+              displayPath: finalResourcePath,
+              fullPath,
+              isDockerProject:
+                Boolean(options.docker) ||
+                allResources.some(
+                  (resource) =>
+                    !isSdkResource(resource) &&
+                    !isNativeService(resource) &&
+                    !isNativeContainerService(resource),
+                ),
+              hasLocalServices: allResources.some(isNativeService),
+              templateFlags: [
+                ...requestedFeatures.map((feature) => `--feature ${feature}`),
+                ...(options.ddd ? ["--ddd"] : []),
+                ...(options.language === undefined ? [] : ["--language"]),
+                ...(options.basePath === undefined ? [] : ["--base-path"]),
+                ...(options.runtime === undefined ? [] : ["--runtime"]),
+                ...(options.durability === undefined ? [] : ["--durability"]),
+                ...(resourceType === "worker" && options.port !== undefined ? ["--port"] : []),
+              ],
+            })
+          : undefined;
+      if (adoptedStart) {
+        options.local = true;
+        isLocalWorker = resourceType === "worker";
+      }
+      // The user's program already listens on the port in its script, so that port is kept even outside the range Flisk picks from.
+      const adoptedPort = isLocalWorker ? undefined : adoptedStart?.port;
+      if (adoptedPort !== undefined) {
+        if (options.port !== undefined && Number(options.port) !== adoptedPort) {
+          throw new FliskError(
+            `The script of ${finalResourcePath} sets port ${adoptedPort}, so --port ${options.port} would not move it. Nothing was written.`,
+            ["Drop --port, or change the port in the script first"],
+          );
+        }
+        const owner = findPortOwner(projectRoot, adoptedPort, fullPath);
+        if (owner) {
+          throw new FliskError(
+            `Port ${adoptedPort} in the script of ${finalResourcePath} is already used by ${owner}. Nothing was written.`,
+            ["Change one of the two ports, then run this again."],
+          );
+        }
+      }
+
       const existingRegistration =
         shouldRegisterExisting && hasServiceJson
           ? suppliedExistingManifest?.path === resolve(fullPath, SERVICE_JSON)
@@ -2484,20 +2548,22 @@ export const resourceCommand = addProjectOption(
       // A conflicting type must not allocate a port the existing manifest never had (a portless sdk or database).
       let assignedPort = preserveExistingPort
         ? existingRegistrationPort
-        : hasTypeConflict && existingRegistration
-          ? 0
-          : infraPreset
-            ? INFRA_PRESETS[infraPreset].port
-            : isInference
-              ? (existingInferencePort ?? resolveInferencePort(options.port, allResources))
-              : resourceType === "sdk" || isDatabase || isLocalWorker
-                ? 0
-                : resolveResourcePort(
-                    resourceType as PortAssignableResourceType,
-                    options.port,
-                    nextPort,
-                    allResources,
-                  );
+        : adoptedPort !== undefined
+          ? adoptedPort
+          : hasTypeConflict && existingRegistration
+            ? 0
+            : infraPreset
+              ? INFRA_PRESETS[infraPreset].port
+              : isInference
+                ? (existingInferencePort ?? resolveInferencePort(options.port, allResources))
+                : resourceType === "sdk" || isDatabase || isLocalWorker
+                  ? 0
+                  : resolveResourcePort(
+                      resourceType as PortAssignableResourceType,
+                      options.port,
+                      nextPort,
+                      allResources,
+                    );
       // --local: on your own computer the port has to be free right now, not only unassigned in this project (another
       // program may already listen on 3000). Picked here so the details, the confirmation and the JSON report all show
       // the port the service really gets. An explicit --port is kept as it is.
@@ -2517,6 +2583,7 @@ export const resourceCommand = addProjectOption(
       // Re-running an existing resource without --port keeps its port, so it does not need a new reservation.
       if (
         assignedPort > 0 &&
+        adoptedPort === undefined &&
         !infraPreset &&
         !isInference &&
         resourceType !== "sdk" &&
@@ -2650,11 +2717,13 @@ export const resourceCommand = addProjectOption(
           // A Bun backend without --framework is scaffolded with the default framework.
           framework: isDatabase
             ? DATABASE_FRAMEWORK
-            : (infraPreset ??
-              scaffoldFrameworkId ??
-              (resourceType === "backend" && !backendLanguage?.createFiles
-                ? DEFAULT_BACKEND_FRAMEWORK
-                : null)),
+            : adoptedStart
+              ? (options.framework ?? null)
+              : (infraPreset ??
+                scaffoldFrameworkId ??
+                (resourceType === "backend" && !backendLanguage?.createFiles
+                  ? DEFAULT_BACKEND_FRAMEWORK
+                  : null)),
           language: backendLanguage?.id ?? null,
           discovered: isPathDiscovered(
             projectRoot,
@@ -2671,7 +2740,7 @@ export const resourceCommand = addProjectOption(
           data: updatedServiceJson ? registrationReport(data, updatedServiceJson) : data,
         };
       };
-      const resource = report(updatedServiceJson ? "registered" : "created").data;
+      const resource = report(updatedServiceJson || adoptedStart ? "registered" : "created").data;
 
       console.log(chalk.gray("\nResource details:"));
       console.log(chalk.gray(`  Name:  ${resourceName}`));
@@ -2732,7 +2801,7 @@ export const resourceCommand = addProjectOption(
         (await confirmOrCancel(
           isRenamingExisting
             ? "\nRename existing resource?"
-            : shouldRegisterExisting && hasServiceJson
+            : adoptedStart || (shouldRegisterExisting && hasServiceJson)
               ? "\nRegister existing resource?"
               : "\nCreate resource?",
         ));
@@ -2822,6 +2891,39 @@ export const resourceCommand = addProjectOption(
           ),
         );
         console.log(chalk.gray(`\nLocation: ${fullPath}`));
+        console.log(chalk.gray(`\nNext steps:`));
+        console.log(chalk.gray(`  flisk up ${stackName}`));
+        return report("registered");
+      }
+
+      if (adoptedStart) {
+        const manifest = createAdoptedServiceJson({
+          resourceName,
+          resourceType,
+          stackName,
+          port: assignedPort,
+          command: adoptedStart.command,
+          framework: options.framework === undefined ? undefined : scaffoldFrameworkId,
+        });
+        plan.text(existingServiceJsonPath, `${JSON.stringify(manifest, null, 2)}\n`);
+        plan.gitignore(projectRoot);
+        if (options.dryRun) return preview();
+        plan.write();
+        clearDiscoveryCache();
+
+        console.log(
+          chalk.green(
+            `\n✅ Registered ${finalResourcePath}. Only service.json was added; your files are unchanged.`,
+          ),
+        );
+        console.log(chalk.gray(`\nFlisk starts it with: ${adoptedStart.command}`));
+        if (assignedPort > 0) {
+          console.log(
+            chalk.gray(
+              `Flisk expects it on port ${assignedPort} and passes that as PORT. If it listens elsewhere, change "port" in service.json.`,
+            ),
+          );
+        }
         console.log(chalk.gray(`\nNext steps:`));
         console.log(chalk.gray(`  flisk up ${stackName}`));
         return report("registered");

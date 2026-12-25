@@ -1108,7 +1108,8 @@ export const COMMAND_SPECS: readonly CommandSpec[] = [
       },
       {
         flags: "--register-existing",
-        description: "Register an existing resource without creating templates",
+        description:
+          "Register an existing folder: adds or updates its service.json and changes no other file",
       },
       {
         flags: "--ddd",
