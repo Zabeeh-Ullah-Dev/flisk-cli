@@ -31,7 +31,7 @@ Try it first. One command, nothing to install except Node.js 20.9+, and no Docke
 npx @flisk-sh/flisk demo
 ```
 
-With Docker running and Tilt installed, that starts the full restaurant demo: six services, Postgres, one gateway and live reload. Without them (or on native Windows), it starts three local processes in about two seconds and opens the website in your browser: a menu website, its API, and a kitchen worker that cooks the orders you place on the page. You should see the menu at `http://localhost:3000`, with its API answering at `http://localhost:4000/api/menu`. The menu is `data/menu.json` in the demo folder: edit it and the page changes, and a rerun keeps your edits. `flisk down` in the demo folder stops either one.
+With Docker running and Tilt installed, that starts the full restaurant demo: six services, Postgres, one gateway and live reload. Without them (or on native Windows), it starts three local processes in about two seconds and opens the menu website at `http://localhost:3000`, with its API at `http://localhost:4000/api/menu` and a kitchen worker that cooks the orders you place. Edit `data/menu.json` in the demo folder and the page changes; a rerun keeps your edits. `flisk down` in that folder stops either one.
 
 On Windows, the full app runs in Ubuntu on WSL2: follow [Start here on Windows](docs/start-here-on-windows.md).
 
@@ -72,7 +72,7 @@ Want to choose your own stack? Answer a few questions with the arrow keys and En
 npx @flisk-sh/flisk create
 ```
 
-It offers every website framework, API language and starter that Flisk's generators know, read from the generators themselves (type to filter a long list), and the default runs on your computer with no Docker, no Tilt and no database: it writes a website and an API with the real `flisk resource --local` command, then you `npm install` in each and run `flisk up`. Pick "I know what I want: let me choose every part" to choose the framework and language yourself, or to add a worker, a queue (NATS, RabbitMQ), Redis, Qdrant, MinIO or an AI agent (those run with Docker and Tilt). The project name comes last and Enter takes `my-app`; a review shows what will be created and which programs it needs before anything is written. Add `--dry-run` to see the commands it would run, or flags such as `--frontend vue --backend fastify --yes` to skip the questions in a script.
+It offers every website framework, API language and starter Flisk can generate (type to filter). The default runs on your computer with no Docker, Tilt or database: it writes a website and an API, then you install their packages as it tells you and run `flisk up`. Pick "I know what I want: let me choose every part" to choose the framework and language, or to add a worker, a queue (NATS, RabbitMQ), Redis, Qdrant, MinIO or an AI agent (those need Docker and Tilt). Nothing is written before you see what will be created and which programs it needs. `--dry-run` only prints the commands; flags such as `--frontend vue --backend fastify --yes` skip the questions.
 
 Want a website, an API and Postgres that already work together? `npx @flisk-sh/flisk create myapp --starter next-postgres` writes a Next.js page with an add, tick and delete list, an Express API and a migrator that fills the table; then `cd myapp && flisk up`. It needs Docker and Tilt.
 
@@ -277,7 +277,7 @@ Then start Claude Code by typing `claude` in your project folder, and paste the 
 </table>
 <!-- /tabs:agents -->
 
-Any other agent that can run terminal commands works too: point it at `AGENTS.md`, or connect it to `flisk mcp`, which runs an MCP server over stdio. `flisk project` adds the Flisk skills (build a stack, recipes for a shop, a SaaS, an AI agent and a blog, doctor, up, resource, status, troubleshoot; source in [`.agents/skills`](.agents/skills)) and an `AGENTS.md` to your project, so the agent checks your setup and explains failures instead of guessing at Docker or Tilt configuration. More prompts by category are in the [prompt gallery](docs/recipes/build-with-your-agent.md).
+Any other agent that can run terminal commands works too: point it at `AGENTS.md`, or connect it to `flisk mcp`, an MCP server over stdio. `flisk project` adds an `AGENTS.md` and the Flisk skills (source in [`.agents/skills`](.agents/skills)) to your project, so the agent checks your setup and explains failures instead of guessing at Docker or Tilt configuration. More prompts are in the [prompt gallery](docs/recipes/build-with-your-agent.md).
 
 No terminal at hand? Open the [Flisk starter](https://github.com/flisk-sh/flisk-cli-starter) in [GitHub Codespaces](https://github.com/codespaces/new/flisk-sh/flisk-cli-starter) or [Gitpod](https://gitpod.io/#https://github.com/flisk-sh/flisk-cli-starter), or pick another [one-click option](docs/start/one-click.md).
 
@@ -436,7 +436,7 @@ This one is for the website. `"dependsOn": ["api"]` means "start the back end fi
 flisk up
 ```
 
-What you will see: Flisk starts the API, waits until it answers, then starts the website. It prints both URLs (the web addresses to open in your browser; they are [localhost](docs/start/words.md#localhost) links, so only you can see them). Each line of output starts with the name of the part that wrote it. If a part crashes, Flisk starts it again.
+Flisk starts the API, waits until it answers, then starts the website and prints both URLs ([localhost](docs/start/words.md#localhost) links, so only you can open them). Each line of output starts with the name of the part that wrote it. If a part crashes, Flisk starts it again.
 
 To stop, press Ctrl+C (hold Control and press C), or run `flisk down`. No Docker, no Tilt, no generated files. See [Run your app without Docker](docs/run-without-docker.md) for every field, and for when to switch to the full stack with a [database](docs/start/words.md#database) and one gateway URL (one web address for every part).
 
@@ -689,7 +689,7 @@ How Flisk compares, in 10 categories with two tools each. Pick a tab:
 <details>
 <summary><b>Compare Flisk with Docker Compose and Tilt</b></summary>
 
-Docker Compose and Tilt are tools developers use to start the parts of an app on their computer. Compose runs [containers](docs/start/words.md#container) from a YAML settings file you write. [Tilt](docs/start/words.md#tilt) watches your files and live-updates the running app as you save them, from a Tiltfile you write. Flisk writes both files for you from one small `service.json` per service (per part of your app), then runs Tilt.
+Docker Compose and Tilt also start the parts of an app on your computer. Compose runs [containers](docs/start/words.md#container) from a YAML file you write. [Tilt](docs/start/words.md#tilt) live-updates the running app as you save files, from a Tiltfile you write. Flisk writes both files for you from one small `service.json` per service, then runs Tilt.
 
 | | Docker Compose | Tilt | Flisk |
 | --- | --- | --- | --- |
@@ -746,7 +746,7 @@ Flisk supports macOS, Linux, and Windows. On native Windows, `flisk demo` and pr
 
 ## Roadmap
 
-For the next 12 months Flisk plans to keep 1.x stable (`flisk up`, scaffolding, generated files and `flisk config verify` stay backward compatible), keep the core free, keep Windows and WSL2 working, keep hardening the supply chain, keep the docs current, and add maintainers. It does not plan to deploy to production or to target Kubernetes. The full plan, and how to propose a change: [ROADMAP.md](docs/ROADMAP.md).
+For the next 12 months Flisk plans to keep 1.x stable and backward compatible, the core free, Windows and WSL2 working and the docs current, to keep hardening the supply chain, and to add maintainers. It does not plan to deploy to production or to target Kubernetes. The full plan, and how to propose a change: [ROADMAP.md](docs/ROADMAP.md).
 
 <div align="right"><a href="#readme-top"><sub>↑ Back to top</sub></a></div>
 
@@ -760,7 +760,7 @@ For the next 12 months Flisk plans to keep 1.x stable (`flisk up`, scaffolding, 
 
 Core stays free. Premium is a separate key for the extras above; no key required to run `flisk up`.
 
-Flisk is MIT-licensed; see [LICENSE](LICENSE). The [license boundary](docs/project/GOVERNANCE.md#license-boundary-and-donation-scope) says which code is MIT and which is downloaded with a key. Project governance: [GOVERNANCE.md](docs/project/GOVERNANCE.md), [MAINTAINERS.md](docs/project/MAINTAINERS.md), [ADOPTERS.md](docs/project/ADOPTERS.md), [TRUST.md](docs/project/TRUST.md) (due diligence).
+Flisk is MIT-licensed; see [LICENSE](LICENSE). The [license boundary](docs/project/GOVERNANCE.md#license-boundary-and-donation-scope) says which code is MIT and which is downloaded with a key.
 
 Stability: 1.x.
 
@@ -799,7 +799,7 @@ No. Core CLI is MIT and needs no key to run `flisk up`. Premium extras are optio
 <details>
 <summary><strong>Which platforms are supported?</strong></summary>
 
-macOS and Linux are supported directly. On Windows, `flisk demo` and local-process projects run natively; the Docker stack runs through WSL2 Ubuntu, and native Windows can still inspect it (`flisk doctor`, `flisk up --dry-run`). See [Requirements and support](#requirements-and-support) and the **[Windows & WSL2 guide](docs/wsl2.md)** for the recommended setup, prerequisites, verification steps, and troubleshooting.
+macOS and Linux, directly. On Windows, `flisk demo` and local-process projects run natively, and the Docker stack runs through WSL2 Ubuntu; see [Requirements and support](#requirements-and-support) and the [Windows & WSL2 guide](docs/wsl2.md).
 
 </details>
 
@@ -893,7 +893,7 @@ Then run `flisk doctor` and retry the same task. If the problem persists, [open 
 
 ## Contributing and license
 
-Contributions are welcome. **First step: [say hello on Discord](https://discord.gg/qMu5Xn8Kaq)**, tell us what you want to work on, and we will point you to a good first task. Then start with [CONTRIBUTING.md](.github/CONTRIBUTING.md) and the [contributor guide](docs/contributing/README.md). Pull requests to `main` must pass the required CI checks (`📋 Summary` and `🧐 PR summary review`; see [code review](.github/CONTRIBUTING.md#code-review)). For the project structure, see the [architecture and repository map](docs/project-overview.md). To review pull requests, see [Review a pull request](docs/contributing/04-review-a-pr.md). Report security issues using [SECURITY.md](.github/SECURITY.md).
+Contributions are welcome. **First step: [say hello on Discord](https://discord.gg/qMu5Xn8Kaq)**, tell us what you want to work on, and we will point you to a good first task. Then read [CONTRIBUTING.md](.github/CONTRIBUTING.md) (it names the CI checks a pull request must pass), the [contributor guide](docs/contributing/README.md) and the [repository map](docs/project-overview.md). You can also [review a pull request](docs/contributing/04-review-a-pr.md). Report security issues using [SECURITY.md](.github/SECURITY.md).
 
 <div align="center">
 
