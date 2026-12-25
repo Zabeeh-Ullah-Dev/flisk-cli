@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Flisk Landscape contributors
 // SPDX-License-Identifier: MIT
 import { describe, expect, it, vi } from "vitest";
-import { APPROVE_URL, deployWithShip } from "../ship-deploy.js";
+import { APPROVE_URL, deployWithShip, SignInEndedError } from "../ship-deploy.js";
 
 type Answer = { status?: number; body?: unknown; isError?: boolean } | "offline";
 const data = (value: unknown): Answer => ({
@@ -106,6 +106,16 @@ describe("deployWithShip", () => {
       code: "SHIP_BUSY",
       message: expect.stringContaining("may still go on"),
     });
+  });
+
+  it("does not ask for a second sign-in once the deploy was asked for", async () => {
+    const world = gateway({
+      projects: [data([]), { status: 401, body: {} }],
+      deploy: [PENDING],
+    });
+    const failure = await world.deploy().catch((error: unknown) => error);
+    expect(failure).toMatchObject({ code: "SIGN_IN_ENDED" });
+    expect(failure).not.toBeInstanceOf(SignInEndedError);
   });
 
   it("names the missing provider when a project never had a deploy", async () => {

@@ -3,6 +3,7 @@
 import { Command } from "commander";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FliskTokens } from "../../utils/flisk-tokens.js";
+import { SignInEndedError } from "../../utils/ship-deploy.js";
 import type { LoginDependencies } from "../login.js";
 import {
   createShipCommand,
@@ -370,5 +371,14 @@ describe("flisk ship signs a person in first", () => {
     expect(world.login.signIn).toHaveBeenCalledOnce();
     expect(output).toContain("Signed in as new.");
     expect(world.deploy.mock.calls[0]?.[0].accessToken).toBe("fat_new");
+  });
+
+  it("when the connection was ended on the website, and then deploys", async () => {
+    const world = fakes({ tokens: tokens("octo"), isInteractive: true });
+    world.deploy.mockRejectedValueOnce(new SignInEndedError());
+    const output = await run(world);
+    expect(world.login.signIn).toHaveBeenCalledOnce();
+    expect(world.deploy.mock.calls[1]?.[0].accessToken).toBe("fat_new");
+    expect(output).toContain(`Live: ${LIVE}`);
   });
 });

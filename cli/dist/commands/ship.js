@@ -15,7 +15,7 @@ import { runCommand } from "../utils/errors.js";
 import { refreshSignIn } from "../utils/flisk-sign-in.js";
 import { showStep } from "../utils/formatting.js";
 import { JsonCommandError, runJsonCommand } from "../utils/json-command.js";
-import { deployWithShip } from "../utils/ship-deploy.js";
+import { deployWithShip, SignInEndedError, } from "../utils/ship-deploy.js";
 import { openUrl } from "../utils/url-actions.js";
 import { defaultLoginDependencies, login, showSignedIn } from "./login.js";
 export const SHIP_ORIGIN = "https://ship.flisk.si";
@@ -218,17 +218,27 @@ async function shipForHumans(options, dependencies) {
     const plan = await planShip(dependencies);
     showStep(`Repository: ${plan.repository}`);
     showWarnings(plan);
-    let tokens = await readSignIn(dependencies);
-    if (!tokens && dependencies.login.isInteractive()) {
+    const signInFirst = async () => {
         showSignedIn(await login(options.open, dependencies.login));
-        tokens = await dependencies.login.store.load();
-    }
+        return await dependencies.login.store.load();
+    };
+    const canSignIn = dependencies.login.isInteractive();
+    const tokens = (await readSignIn(dependencies)) ?? (canSignIn ? await signInFirst() : null);
     if (!tokens) {
         await openShipPage(plan.url, options.open, dependencies);
         return;
     }
-    const { url } = await deploy(plan, tokens, options.open, dependencies);
-    console.log(chalk.green(`Live: ${url}`));
+    const deployment = await deploy(plan, tokens, options.open, dependencies).catch(async (error) => {
+        // The connection can be ended on account.flisk.si while the saved access token still looks valid.
+        if (!(error instanceof SignInEndedError && canSignIn))
+            throw error;
+        console.log("Your earlier sign-in has ended, so sign in again.");
+        const renewed = await signInFirst();
+        if (!renewed)
+            throw error;
+        return await deploy(plan, renewed, options.open, dependencies);
+    });
+    console.log(chalk.green(`Live: ${deployment.url}`));
 }
 async function shipForMachines(dependencies) {
     const plan = await planShip(dependencies);

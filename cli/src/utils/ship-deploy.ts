@@ -70,6 +70,13 @@ class TemporaryError extends RequestError {
   }
 }
 
+/** The server no longer knows the sign-in. Thrown only while nothing has been asked for, so signing in and starting again is safe. */
+export class SignInEndedError extends RequestError {
+  constructor() {
+    super("SIGN_IN_ENDED", "Your sign-in has ended", ["Run `flisk login` again"]);
+  }
+}
+
 function refusal({ error, message }: Json): RequestError {
   if (error === "daily_limit") {
     return new RequestError(
@@ -119,9 +126,7 @@ function shipCaller({
       throw new TemporaryError(`Could not reach ${new URL(origin).host}`);
     }
     if (response.status === 401) {
-      throw new RequestError("SIGN_IN_ENDED", "Your sign-in has ended", [
-        "Run `flisk login` again",
-      ]);
+      throw new SignInEndedError();
     }
     if (response.status === 429 || response.status >= 500) {
       throw new TemporaryError(`${new URL(origin).host} is busy (HTTP ${response.status})`);

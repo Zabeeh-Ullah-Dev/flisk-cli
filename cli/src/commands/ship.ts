@@ -17,7 +17,12 @@ import { refreshSignIn } from "../utils/flisk-sign-in.js";
 import type { FliskTokens } from "../utils/flisk-tokens.js";
 import { showStep } from "../utils/formatting.js";
 import { JsonCommandError, runJsonCommand } from "../utils/json-command.js";
-import { type Deployment, deployWithShip, type ShipDeployOptions } from "../utils/ship-deploy.js";
+import {
+  type Deployment,
+  deployWithShip,
+  type ShipDeployOptions,
+  SignInEndedError,
+} from "../utils/ship-deploy.js";
 import { openUrl } from "../utils/url-actions.js";
 import { defaultLoginDependencies, type LoginDependencies, login, showSignedIn } from "./login.js";
 
@@ -284,17 +289,27 @@ async function shipForHumans(
   showStep(`Repository: ${plan.repository}`);
   showWarnings(plan);
 
-  let tokens = await readSignIn(dependencies);
-  if (!tokens && dependencies.login.isInteractive()) {
+  const signInFirst = async (): Promise<FliskTokens | null> => {
     showSignedIn(await login(options.open, dependencies.login));
-    tokens = await dependencies.login.store.load();
-  }
+    return await dependencies.login.store.load();
+  };
+  const canSignIn = dependencies.login.isInteractive();
+  const tokens = (await readSignIn(dependencies)) ?? (canSignIn ? await signInFirst() : null);
   if (!tokens) {
     await openShipPage(plan.url, options.open, dependencies);
     return;
   }
-  const { url } = await deploy(plan, tokens, options.open, dependencies);
-  console.log(chalk.green(`Live: ${url}`));
+  const deployment = await deploy(plan, tokens, options.open, dependencies).catch(
+    async (error: unknown) => {
+      // The connection can be ended on account.flisk.si while the saved access token still looks valid.
+      if (!(error instanceof SignInEndedError && canSignIn)) throw error;
+      console.log("Your earlier sign-in has ended, so sign in again.");
+      const renewed = await signInFirst();
+      if (!renewed) throw error;
+      return await deploy(plan, renewed, options.open, dependencies);
+    },
+  );
+  console.log(chalk.green(`Live: ${deployment.url}`));
 }
 
 async function shipForMachines(dependencies: ShipDependencies): Promise<JsonCommandResult> {
