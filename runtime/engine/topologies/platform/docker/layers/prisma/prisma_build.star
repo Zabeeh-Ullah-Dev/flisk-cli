@@ -85,14 +85,15 @@ def prisma_cli_pin_step():
 
     The step does nothing when the `bun install --production` before it already resolved `prisma` to that version, which is the
     usual case (both are in `dependencies` with the same range). `bun add` re-installs devDependencies unless it also gets
-    `--production`: biome, typescript, vitest, vite and their native binaries (about 330 MB) landed in the migrator's
-    node_modules after a `--production` install (#3709, #3832).
+    `--omit=dev`: biome, typescript, vitest, vite and their native binaries (about 330 MB) landed in the migrator's
+    node_modules after a `--production` install (#3709, #3832). Not `--production`: with Bun 1.4 that also freezes bun.lock,
+    so the add failed whenever the lockfile held another Prisma CLI version than the client's, or none (#993).
     """
     return (
         "# Prisma CLI is often in devDependencies; install it explicitly without mutating manifest files.\n"
         + "# Pin it to the @prisma/client the install above resolved, not to the package.json range with its ^ dropped:\n"
         + "# ^7.5.0 resolves the client to the newest 7.x, and adding prisma@7.5.0 next to it downloaded a second Prisma\n"
         + "# (CLI, studio and client) and generated the client with an older CLI than the one it runs with.\n"
-        + "# The add is skipped when the CLI is already at that version (the until condition); --production keeps devDependencies out when it runs.\n"
-        + "RUN --mount=type=cache,target=/cache/bun,sharing=shared PRISMA_VERSION=$(sed -n 's/.*\"version\"[[:space:]]*:[[:space:]]*\"\\([^\"]*\\)\".*/\\1/p' node_modules/@prisma/client/package.json 2>/dev/null | head -n 1) && { [ -n \"$PRISMA_VERSION\" ] || PRISMA_VERSION=$(sed -n 's/.*\"prisma\"[[:space:]]*:[[:space:]]*\"[~^]*\\([^\"]*\\)\".*/\\1/p' package.json | head -n 1); } && [ -n \"$PRISMA_VERSION\" ] && n=0 && until grep -Eq '\"version\"[[:space:]]*:[[:space:]]*\"'\"$PRISMA_VERSION\"'\"' node_modules/prisma/package.json 2>/dev/null || BUN_TMPDIR=/tmp BUN_INSTALL=/tmp/bun-install timeout 150 bun add --production --no-save --exact prisma@\"$PRISMA_VERSION\" --cache-dir=/cache/bun; do n=$((n+1)); [ \"$n\" -ge 3 ] && exit 1; echo \"bun add stalled or failed, retry $n of 2\"; done # NOSONAR S6505: the Prisma CLI engines come from the @prisma/engines install script; without it the migrator would fetch them at start\n"
+        + "# The add is skipped when the CLI is already at that version (the until condition); --omit=dev keeps devDependencies out when it runs.\n"
+        + "RUN --mount=type=cache,target=/cache/bun,sharing=shared PRISMA_VERSION=$(sed -n 's/.*\"version\"[[:space:]]*:[[:space:]]*\"\\([^\"]*\\)\".*/\\1/p' node_modules/@prisma/client/package.json 2>/dev/null | head -n 1) && { [ -n \"$PRISMA_VERSION\" ] || PRISMA_VERSION=$(sed -n 's/.*\"prisma\"[[:space:]]*:[[:space:]]*\"[~^]*\\([^\"]*\\)\".*/\\1/p' package.json | head -n 1); } && [ -n \"$PRISMA_VERSION\" ] && n=0 && until grep -Eq '\"version\"[[:space:]]*:[[:space:]]*\"'\"$PRISMA_VERSION\"'\"' node_modules/prisma/package.json 2>/dev/null || BUN_TMPDIR=/tmp BUN_INSTALL=/tmp/bun-install timeout 150 bun add --omit=dev --no-save --exact prisma@\"$PRISMA_VERSION\" --cache-dir=/cache/bun; do n=$((n+1)); [ \"$n\" -ge 3 ] && exit 1; echo \"bun add stalled or failed, retry $n of 2\"; done # NOSONAR S6505: the Prisma CLI engines come from the @prisma/engines install script; without it the migrator would fetch them at start\n"
     )

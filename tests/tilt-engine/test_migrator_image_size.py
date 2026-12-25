@@ -149,7 +149,7 @@ def test_pin_step_skips_bun_add_when_the_cli_is_already_installed_and_never_inst
     assert len(run) == 1, run
     assert "node_modules/prisma/package.json" in run[0]
     assert "until grep -Eq" in run[0] and "node_modules/prisma/package.json" in run[0]
-    assert "bun add --production --no-save --exact prisma@" in run[0]
+    assert "bun add --omit=dev --no-save --exact prisma@" in run[0]
 
 
 @TILT_REQUIRED
