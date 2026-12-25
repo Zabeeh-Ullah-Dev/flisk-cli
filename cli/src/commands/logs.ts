@@ -442,19 +442,29 @@ export const logsCommand = addProjectOption(attachNoPositionalHint(new Command("
         }
         // Lines were masked when written; masking again covers a log from before a secret was added, and the guard masks a
         // private key that spans lines.
-        const read = readNativeLogLines(projectRoot, selected, {
-          tail: source ? MAX_LOG_TAIL : tail,
+        const readOpts = {
           sinceMs,
           run: runSelector,
           ...(runSelector === "current" && Number.isFinite(startedAt)
             ? { runStartedAt: startedAt }
             : {}),
+        };
+        const read = readNativeLogLines(projectRoot, selected, {
+          tail: source ? MAX_LOG_TAIL : tail,
+          ...readOpts,
         });
+        const sourceFiltered = source ? filterLogSource(read, source) : read;
+        const truncatedByTail =
+          after === undefined &&
+          !grep &&
+          (sourceFiltered.length > tail ||
+            (!source &&
+              tail < MAX_LOG_TAIL &&
+              sourceFiltered.length === tail &&
+              readNativeLogLines(projectRoot, selected, { tail: tail + 1, ...readOpts }).length >
+                tail));
         // Number before redaction: a secret added later must not move a line's seq.
-        const page = applyLogCursor(
-          (source ? filterLogSource(read, source) : read).slice(-tail),
-          after,
-        );
+        const page = applyLogCursor(sourceFiltered.slice(-tail), after);
         const redacted = redactLogLines(page.lines, secrets);
         const lines = grep ? filterLogContent(redacted, grep, context) : redacted;
         const now = Date.now();
@@ -502,7 +512,7 @@ export const logsCommand = addProjectOption(attachNoPositionalHint(new Command("
                   ...(restarts.length > 0 ? { restarts } : {}),
                   ...(unhealthy === undefined ? {} : { unhealthy }),
                   nextCursor: page.nextCursor,
-                  truncated: page.truncated,
+                  truncated: page.truncated || truncatedByTail,
                 }),
                 secrets,
               ),
@@ -614,6 +624,7 @@ export const logsCommand = addProjectOption(attachNoPositionalHint(new Command("
         grep !== undefined ||
         options.since !== undefined;
       let windowLines: LogLine[];
+      let tiltTruncatedByTail = false;
       if (options.since !== undefined) {
         const dump = await runTilt("dump", ["webview", "--port", activePortText], {
           inheritStdio: false,
@@ -647,10 +658,9 @@ export const logsCommand = addProjectOption(attachNoPositionalHint(new Command("
               )
             : parsed;
         const dated = filterLogLinesSince(scoped, sinceMilliseconds(options.since));
-        windowLines = redactLogLines(
-          (source ? filterLogSource(dated, source) : dated).slice(-tail),
-          secrets,
-        );
+        const sourceFiltered = source ? filterLogSource(dated, source) : dated;
+        tiltTruncatedByTail = after === undefined && !grep && sourceFiltered.length > tail;
+        windowLines = redactLogLines(sourceFiltered.slice(-tail), secrets);
       } else {
         const args = ["--port", activePortText, "--tail", String(source ? MAX_LOG_TAIL : tail)];
         if (structured) args.push("--json");
@@ -671,10 +681,9 @@ export const logsCommand = addProjectOption(attachNoPositionalHint(new Command("
           return;
         }
         const parsed = parseTiltLogLines(result.stdout, source ? MAX_LOG_TAIL : tail);
-        windowLines = redactLogLines(
-          (source ? filterLogSource(parsed, source) : parsed).slice(-tail),
-          secrets,
-        );
+        const sourceFiltered = source ? filterLogSource(parsed, source) : parsed;
+        tiltTruncatedByTail = after === undefined && !grep && sourceFiltered.length > tail;
+        windowLines = redactLogLines(sourceFiltered.slice(-tail), secrets);
       }
       const page = applyLogCursor(windowLines, after);
       const redacted = page.lines;
@@ -700,7 +709,7 @@ export const logsCommand = addProjectOption(attachNoPositionalHint(new Command("
               lines,
               ...(unhealthy === undefined ? {} : { unhealthy }),
               nextCursor: page.nextCursor,
-              truncated: page.truncated,
+              truncated: page.truncated || tiltTruncatedByTail,
             }),
             secrets,
           ),

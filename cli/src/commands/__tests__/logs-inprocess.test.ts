@@ -718,6 +718,19 @@ describe("flisk logs (in-process)", () => {
       expect(second.nextCursor).toBe(13);
     });
 
+    it("reports truncated: true when --tail cuts off older lines without --after (#1317)", async () => {
+      nativeRuntime.readNativeLogLines.mockReturnValue([
+        numbered(1, "api", "one"),
+        numbered(2, "api", "two"),
+        numbered(3, "api", "three"),
+      ]);
+
+      const data = parseEnvelope((await runLogs(["--json", "--tail", "2"])).stdout).data;
+
+      expect(data.lines.map((l: NativeLogLine) => l.seq)).toEqual([2, 3]);
+      expect(data.truncated).toBe(true);
+    });
+
     it("an unchanged log returns no lines and the same nextCursor", async () => {
       nativeRuntime.readNativeLogLines.mockReturnValue([
         numbered(4, "api", "one"),
