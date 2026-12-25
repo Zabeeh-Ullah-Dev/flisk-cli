@@ -1,1 +1,0 @@
-- `flisk create` offers to install Bun with npm when the project needs it and it is missing. It asks first; without a terminal, or after a no, it prints the command to run.

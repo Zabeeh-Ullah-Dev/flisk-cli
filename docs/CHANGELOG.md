@@ -4,6 +4,13 @@ Notable changes to the `flisk` CLI. Versions match [npm](https://www.npmjs.com/p
 
 ## Unreleased
 
+## 1.4.94 (2026-12-25)
+
+- `flisk create` offers to install Bun with npm when the project needs it and it is missing. It asks first; without a terminal, or after a no, it prints the command to run.
+- When Bun is too old, `flisk doctor` suggests an npm command that also works with npm 12, which skips the install script of Bun by default.
+- A short network drop while a Next.js app is created no longer leaves an app that cannot build: Flisk tries npm again, and `flisk up` writes a `package-lock.json` that is still missing. Without a connection, `flisk up` now stops at once and says so.
+- `flisk create --starter` prints the web address that `flisk up` really serves for starters that run in containers, such as `next-postgres` (before, it printed the port of the API), and says that they need Tilt as well as Docker.
+
 ## 1.4.93 (2026-12-25)
 
 - `flisk demo` runs without Docker on a Node.js that Prisma 7 does not support (older than 20.19), and says why. Before, installing its dependencies failed.

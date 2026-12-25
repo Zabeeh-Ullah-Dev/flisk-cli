@@ -1,1 +1,0 @@
-- When Bun is too old, `flisk doctor` suggests an npm command that also works with npm 12, which skips the install script of Bun by default.
