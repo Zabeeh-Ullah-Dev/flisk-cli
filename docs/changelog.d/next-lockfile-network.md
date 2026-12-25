@@ -1,0 +1,1 @@
+- A short network drop while a Next.js app is created no longer leaves an app that cannot build: Flisk tries npm again, and `flisk up` writes a `package-lock.json` that is still missing. Without a connection, `flisk up` now stops at once and says so.

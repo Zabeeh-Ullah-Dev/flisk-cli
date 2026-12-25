@@ -2627,9 +2627,11 @@ This file contains the resource configuration for Flisk.
         }
         // The Next.js image runs `npm ci`, which needs a lockfile.
         if (resourceType === "frontend" && frontendFramework?.kind === "server") {
-            const lock = generateNpmLockfile(fullPath);
+            const lock = generateNpmLockfile(fullPath, {
+                onRetry: (reason) => console.log(chalk.gray(`${reason}; trying again ...`)),
+            });
             if (!lock.ok) {
-                console.log(chalk.yellow(`⚠️  No package-lock.json (${lock.reason}). The image build needs one: run \`${LOCKFILE_COMMAND}\` in ${fullPath}.`));
+                console.log(chalk.yellow(`⚠️  No package-lock.json yet (${lock.reason}). The image build needs one. \`flisk up\` tries again, or run \`${LOCKFILE_COMMAND}\` in ${fullPath}.`));
             }
         }
         const discoveryPaths = readDiscoveryPaths(projectRoot);

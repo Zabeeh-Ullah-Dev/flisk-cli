@@ -109,6 +109,12 @@ import {
 } from "../utils/native-service.js";
 import { runNativeUp } from "../utils/native-up.js";
 import { nativeWindowsStackRefusal } from "../utils/native-windows.js";
+import {
+  generateNpmLockfile,
+  LOCKFILE_COMMAND,
+  NPM_NOT_INSTALLED,
+  servicesMissingNpmLockfile,
+} from "../utils/npm-lockfile.js";
 import { findProjectRoot, getPackageVersion } from "../utils/paths.js";
 import { runtimeDependencies } from "../utils/platform-services.js";
 import { findAvailablePort } from "../utils/port-assignment.js";
@@ -2281,6 +2287,34 @@ export function containerServiceSelection(run: UpRun): void {
 }
 
 /**
+ * A Next.js service created while npm was unreachable has no package-lock.json, and its image cannot build without one. Write it
+ * now, or stop here: Docker would only fail on it later, after the other services have started.
+ */
+export function containerNpmLockfiles(run: UpRun): void {
+  const isTalking = !run.emit && !run.options.quiet;
+  for (const { name, dir } of servicesMissingNpmLockfile(run.servicesToStart)) {
+    if (isTalking) console.log(chalk.gray(`Writing the missing package-lock.json of ${name} ...`));
+    const lock = generateNpmLockfile(dir, {
+      onRetry: (reason) => {
+        if (isTalking) console.log(chalk.gray(`${reason}; trying again ...`));
+      },
+    });
+    if (!lock.ok) {
+      run.fail(
+        "LOCKFILE_MISSING",
+        `${name} has no package-lock.json, and writing it failed: ${lock.reason}`,
+        [
+          lock.reason === NPM_NOT_INSTALLED
+            ? "Install Node.js, which includes npm: https://nodejs.org"
+            : "Check your internet connection, then run `flisk up` again",
+          `Or write it yourself in ${dir}: ${LOCKFILE_COMMAND}`,
+        ],
+      );
+    }
+  }
+}
+
+/**
  * The checkout-host claim, then the "Starting N services" banner with the routed frontend/backend URLs, the
  * `tilt up` argument list, the host-port plan readout, and the dry-run literal-ports warning.
  */
@@ -3249,6 +3283,7 @@ export const containerSteps: readonly UpStep[] = [
   { name: "host-port-plan", run: containerHostPortPlan },
   { name: "project-writes", guard: isRealRun, run: containerProjectWrites },
   { name: "service-selection", run: containerServiceSelection },
+  { name: "npm-lockfiles", guard: isRealRun, run: containerNpmLockfiles },
   { name: "startup-plan", run: containerStartupPlan },
   { name: "dry-run", guard: isDryRun, run: containerDryRun },
   { name: "tilt-port-scan", run: containerTiltPortScan },

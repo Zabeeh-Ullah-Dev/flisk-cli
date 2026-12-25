@@ -124,6 +124,7 @@ describe("up pipeline step order (#4862)", () => {
       "host-port-plan",
       "project-writes",
       "service-selection",
+      "npm-lockfiles",
       "startup-plan",
       "dry-run",
       "tilt-port-scan",

@@ -287,6 +287,11 @@ export declare function createUpRun(stackName: string | undefined, options: UpOp
  */
 export declare function containerServiceSelection(run: UpRun): void;
 /**
+ * A Next.js service created while npm was unreachable has no package-lock.json, and its image cannot build without one. Write it
+ * now, or stop here: Docker would only fail on it later, after the other services have started.
+ */
+export declare function containerNpmLockfiles(run: UpRun): void;
+/**
  * Returns the requested `--profile` names whose services in `servicesToStart` are missing or Disabled in the running
  * Tilt UIResources snapshot (`tilt get uiresources -o json`). Returns an empty list when every profiled service is
  * already active.
