@@ -1159,10 +1159,18 @@
 		},
 		{
 			"workflow": "main-autofix.yml",
-			"job": "rebuild-dist",
+			"job": "build",
 			"tier": "bot",
 			"required": false,
-			"reason": "After each push to main, rebuilds the CLI and opens or updates one auto-merge pull request when cli/dist is stale; runs main's own code only",
+			"reason": "After each push to main, rebuilds the CLI and hands over the files when cli/dist is stale; runs main's own code only, without secrets",
+			"owner": "maintainers"
+		},
+		{
+			"workflow": "main-autofix.yml",
+			"job": "propose",
+			"tier": "bot",
+			"required": false,
+			"reason": "Commits the files of the build job to bot/rebuild-cli-dist and opens or updates one auto-merge pull request; holds the flisk-gel App token and runs nothing from the build",
 			"owner": "maintainers"
 		},
 		{

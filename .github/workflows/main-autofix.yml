@@ -2,9 +2,10 @@
 # #1128 repaired by hand). After every push to main it rebuilds the CLI; when the build changes cli/dist it opens, or updates, one
 # pull request from the bot/rebuild-cli-dist branch with the rebuilt files and turns on auto-merge, so main goes green without
 # anyone running the build. Runs only on main's own commits, never on pull request code.
-# Same pattern as the lint job's autofix in ci.yml: a push made with github.token starts no workflows, so the step dispatches
-# ci.yml on the branch, which reports the required 📋 Summary check on the fix commit. The pull request is opened with
-# a token of the flisk-gel App (as rattle-toolchain.yml and release-binaries.yml do), so its pull_request CI runs as well.
+# Two jobs, because the build runs code that contributors wrote: `build` has no secret and a read-only token, and hands over
+# files only. `propose` holds the flisk-gel App token and runs nothing from the build: it copies plain files into cli/dist,
+# pushes one fixed branch and opens the pull request. The App pushes, not github.token: the branch rule for bot/** refuses
+# that one, and its pushes start no workflows. ci.yml then rebuilds and compares (scripts/check-cli-dist.sh) before it merges.
 name: 🤖 BOT | Automation | Rebuild stale cli/dist on main
 
 on:
@@ -20,23 +21,69 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  rebuild-dist:
+  build:
     name: Rebuild cli/dist when main left it stale
     runs-on: ubuntu-26.04
     timeout-minutes: 5
-    environment: release # holds the flisk-gel App key; only the default branch can use it
-    permissions:
-      contents: write # pushes the bot/rebuild-cli-dist branch
-      pull-requests: write # opens the pull request and turns on auto-merge
-      actions: write # starts CI on the pushed fix commit
+    outputs:
+      stale: ${{ steps.compare.outputs.stale }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-bun # zizmor: ignore[self-repository] composite action resolves from this commit
+      # Not .github/actions/setup-bun: it saves Bun's package cache after the build, and the release jobs restore that cache.
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .bun-version
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.22.3
+          package-manager-cache: false
+
+      - name: Build
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          npm run build
+
+      - name: Compare with the committed files
+        id: compare
+        run: |
+          changes=$(git status --porcelain --ignored -- cli/dist cli/src/commands/command-specs.generated.ts)
+          if [[ -z "$changes" ]]; then
+            echo "cli/dist matches cli/src on ${GITHUB_SHA:0:7}; nothing to do."
+            echo "stale=false" >> "$GITHUB_OUTPUT"
+          else
+            printf '%s\n' "$changes"
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: steps.compare.outputs.stale == 'true'
+        with:
+          name: rebuilt-cli
+          path: |
+            cli/dist
+            cli/src/commands/command-specs.generated.ts
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  propose:
+    name: Open the rebuild pull request
+    needs: build
+    if: needs.build.outputs.stale == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    environment: release # holds the flisk-gel App key; only the default branch can use it
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # Outside the checkout, so nothing the build wrote can replace a file that a later step or git reads.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: rebuilt-cli
+          path: ${{ runner.temp }}/rebuilt-cli
 
       - name: Token of the flisk-gel App
         id: app
@@ -51,33 +98,29 @@ jobs:
           permission-pull-requests: write
           permission-metadata: read
 
-      - name: Build
-        run: |
-          bun install --frozen-lockfile --ignore-scripts
-          npm run build
-
       - name: Open or update the rebuild pull request
         env:
-          GH_TOKEN: ${{ github.token }}
-          PR_TOKEN: ${{ steps.app.outputs.token }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
           REPO: ${{ github.repository }}
           MAIN_SHA: ${{ github.sha }}
+          BUILT: ${{ runner.temp }}/rebuilt-cli
         run: |
           set -euo pipefail
           paths=(cli/dist cli/src/commands/command-specs.generated.ts)
-          if [[ -z "$(git status --porcelain -- "${paths[@]}")" ]]; then
-            echo "cli/dist matches cli/src on ${MAIN_SHA:0:7}; nothing to do."
-            exit 0
+          if [[ -n "$(find "$BUILT" ! -type f ! -type d)" ]]; then
+            echo "::error::the build handed over something that is not a plain file"
+            exit 1
           fi
-          git status --porcelain -- "${paths[@]}"
+          rm -rf cli/dist
+          cp -R "$BUILT/dist" cli/dist
+          cp "$BUILT/src/commands/command-specs.generated.ts" cli/src/commands/command-specs.generated.ts
           branch=bot/rebuild-cli-dist
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
-          git add -f -- "${paths[@]}"
+          git add -f -A -- "${paths[@]}"
           git commit -s -q -m "fix(ci): rebuild cli/dist for main ${MAIN_SHA:0:7}"
           git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "HEAD:refs/heads/$branch"
-          gh workflow run ci.yml --repo "$REPO" --ref "$branch"
           body=$(printf '%s\n' \
             '## What changed?' '' \
             "Trivial: generated files. main ${MAIN_SHA:0:7} changed cli/src without rebuilding cli/dist, so the \"📦 Pack CLI and published package smoke test\" check fails with \"cli/dist is stale\". This PR commits the rebuilt files." '' \
@@ -87,7 +130,6 @@ jobs:
             "\`bun install --frozen-lockfile --ignore-scripts && npm run build\` on ${MAIN_SHA:0:7} changed:" '' '```' \
             "$(git show --stat --format= HEAD)" '```' '' \
             "Opened by .github/workflows/main-autofix.yml (run ${GITHUB_SERVER_URL}/${REPO}/actions/runs/${GITHUB_RUN_ID}).")
-          export GH_TOKEN="$PR_TOKEN"
           pr=$(gh api "repos/${REPO}/pulls?head=${REPO%%/*}:${branch}&state=open" --jq '.[0].number // empty')
           if [[ -z "$pr" ]]; then
             pr=$(gh api "repos/${REPO}/pulls" -f title="fix(ci): rebuild stale cli/dist on main" -f head="$branch" -f base=main -f body="$body" --jq .number)
