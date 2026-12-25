@@ -555,6 +555,17 @@ function inferResourcePath(
   return chooseResourcePath(projectRoot, conventional, stackName, resourceName);
 }
 
+/** The Prisma migrator of a new API goes in the folder beside it, so `--path` moves both (#799). */
+function prismaMigratorFor(
+  projectRoot: string,
+  resourceName: string,
+  fullPath: string,
+): { name: string; dir: string; displayPath: string } {
+  const name = `${resourceName}-migrator`;
+  const dir = resolve(dirname(fullPath), name);
+  return { name, dir, displayPath: relative(projectRoot, dir).replaceAll("\\", "/") };
+}
+
 /** The port of an `inference` resource: 11434 unless `--port` says otherwise. It is the port inside the container, so any port is allowed. */
 export function resolveInferencePort(
   value: string | undefined,
@@ -2404,19 +2415,24 @@ export const resourceCommand = addProjectOption(
         resourceType === "backend" &&
         requestedFeatures.includes("prisma")
       ) {
-        const migratorName = `${resourceName}-migrator`;
-        const migratorDir = resolve(projectRoot, `services/${stackName}/${migratorName}`);
-        if (escapesProjectThroughSymlink(projectRoot, migratorDir)) {
-          throw errorFactories.invalidPath(`services/${stackName}/${migratorName}`);
+        const migrator = prismaMigratorFor(projectRoot, resourceName, fullPath);
+        if (migrator.dir === fullPath) {
+          throw new FliskError(
+            `--path ${finalResourcePath} is the folder that --feature prisma needs for the migrator ${migrator.name}.`,
+            ["Pass another --path", "Or leave --feature prisma out"],
+          );
+        }
+        if (escapesProjectThroughSymlink(projectRoot, migrator.dir)) {
+          throw errorFactories.invalidPath(migrator.displayPath);
         }
         const migratorOwner = allResources.find(
-          (existing) => existing.name === migratorName || resolve(existing.path) === migratorDir,
+          (existing) => existing.name === migrator.name || resolve(existing.path) === migrator.dir,
         );
-        if (migratorOwner || existsSync(migratorDir)) {
+        if (migratorOwner || existsSync(migrator.dir)) {
           throw new FliskError(
-            `--feature prisma would write the migrator ${migratorName} over an existing ${migratorOwner ? "resource" : "folder"} at ${relative(projectRoot, migratorDir)}.`,
+            `--feature prisma needs the name ${migrator.name}, which an existing ${migratorOwner ? "resource" : "folder"} has at ${migratorOwner ? relative(projectRoot, resolve(migratorOwner.path)) : migrator.displayPath}.`,
             [
-              `Remove or rename ${migratorName} first, or pick another resource name`,
+              `Remove or rename ${migrator.name} first, or pick another resource name`,
               "Or leave --feature prisma out",
             ],
           );
@@ -3470,21 +3486,20 @@ This file contains the resource configuration for Flisk.
       // A new resource's folder did not exist when it was checked, so nothing in it may be overwritten.
       plan.files(fullPath, tasks, { exclusive: !isExistingResource });
 
-      if (prismaEnabled && resourceType === "backend") {
+      const migrator =
+        prismaEnabled && resourceType === "backend"
+          ? prismaMigratorFor(projectRoot, resourceName, fullPath)
+          : undefined;
+      if (migrator) {
         plan.directory(resolve(fullPath, "prisma"));
-        const migratorName = `${resourceName}-migrator`;
-        const migratorPath = resolve(projectRoot, `services/${stackName}/${migratorName}`);
-        if (escapesProjectThroughSymlink(projectRoot, migratorPath)) {
-          throw errorFactories.invalidPath(`services/${stackName}/${migratorName}`);
-        }
-        plan.directory(resolve(migratorPath, "prisma"));
+        plan.directory(resolve(migrator.dir, "prisma"));
         const migratorConfig = {
           ...JSON.parse(JSON.stringify(BASE_TEMPLATE)),
           $schema: SERVICE_MANIFEST_SCHEMA_URL,
           schemaVersion: SERVICE_MANIFEST_SCHEMA_VERSION,
-          appName: migratorName,
+          appName: migrator.name,
           appType: "migrator",
-          name: migratorName,
+          name: migrator.name,
           type: "migrator",
           stack: stackName,
           featuresEnabled: ["prisma"],
@@ -3493,7 +3508,7 @@ This file contains the resource configuration for Flisk.
         // A migrator serves no route, so it declares no port. The base template's placeholder 0 would fail the service port check in flisk up.
         delete (migratorConfig as { port?: number }).port;
         const migratorPackage = createPackageJson(
-          migratorName,
+          migrator.name,
           "migrator",
           undefined,
           true,
@@ -3505,7 +3520,7 @@ This file contains the resource configuration for Flisk.
           ...migratorPackage.scripts,
           start: "prisma migrate deploy",
         };
-        plan.files(migratorPath, [
+        plan.files(migrator.dir, [
           {
             type: "json",
             filename: SERVICE_JSON,
@@ -3564,6 +3579,7 @@ This file contains the resource configuration for Flisk.
       clearDiscoveryCache();
       console.log(chalk.green("\n✅ Resource created successfully!"));
       console.log(chalk.gray(`\nLocation: ${fullPath}`));
+      if (migrator) console.log(chalk.gray(`Prisma migrator: ${migrator.dir}`));
       for (const wired of wiredLocalFrontends) {
         console.log(
           chalk.gray(
@@ -3616,6 +3632,15 @@ This file contains the resource configuration for Flisk.
         console.log(
           chalk.gray(
             "   Add a matching pattern to discovery.paths in .flisk/project.json and run `flisk config regenerate`.",
+          ),
+        );
+      }
+      // The API waits for its migrator, so a pattern that names only the API's own folder leaves `flisk up` without it.
+      if (migrator && !isPathDiscovered(projectRoot, migrator.displayPath, discoveryPaths)) {
+        console.log(
+          chalk.yellow(
+            `\n⚠️  The Prisma migrator ${migrator.displayPath} is outside discovery.paths ${JSON.stringify(discoveryPaths)}. ` +
+              `${resourceName} depends on it, so add a pattern that matches it too.`,
           ),
         );
       }

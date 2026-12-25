@@ -143,10 +143,9 @@ export async function stopTiltStack(projectRoot, options) {
     let stoppedTilt = [];
     if (!options.idle) {
         try {
-            const tiltfile = getTiltfilePath();
-            stoppedTilt = stopProjectTiltUp(tiltfile);
+            stoppedTilt = stopProjectTiltUp(getTiltfilePath());
             if (stoppedTilt.length > 0)
-                await waitForTiltUpExit(tiltfile);
+                await waitForTiltUpExit(stoppedTilt);
         }
         catch {
             // Not fatal: the containers are already down.

@@ -3,7 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readlinkSync } from "node:fs";
 import { resolve } from "node:path";
-import { findProjectTiltUpPids, isFliskComposeDir, processExecutable, readProcessTable, stopProjectComposeProjects, stopProjectTiltUp, waitForTiltUpExit, } from "./down-cleanup.js";
+import { isFliskComposeDir, processExecutable, readProcessTable, stopProjectComposeProjects, stopProjectTiltUp, waitForTiltUpExit, } from "./down-cleanup.js";
 import { isNativeRunSupervisorAlive, readNativeRunState, stopNativeRun, } from "./native-runtime.js";
 import { readProjectRecords } from "./project-registry.js";
 import { extractProjectRootFromWorkingDir } from "./stale-projects.js";
@@ -309,9 +309,7 @@ export async function stopRunningStack(stack, options = {}) {
             const pids = stopTilt(stack.tiltfile, platform, runner);
             if (pids.length > 0)
                 stopped.push(`tilt up (pid ${pids.join(", ")})`);
-            const waitForTilt = options.waitForTilt ??
-                ((tiltfile) => waitForTiltUpExit(tiltfile, 8000, (path) => findProjectTiltUpPids(path, platform, runner)));
-            await waitForTilt(stack.tiltfile);
+            await (options.waitForTilt ?? waitForTiltUpExit)(pids);
         }
         catch (err) {
             return { ok: false, stopped, error: err instanceof Error ? err.message : String(err) };

@@ -27,5 +27,9 @@ export declare function tiltUpPidsIn(entries: ProcessEntry[], tiltfilePath: stri
  */
 export declare function findProjectTiltUpPids(tiltfilePath: string, platform?: NodeJS.Platform, commandRunner?: CommandRunner): number[];
 export declare function stopProjectTiltUp(tiltfilePath: string, platform?: NodeJS.Platform, commandRunner?: CommandRunner): number[];
-/** Wait (up to `timeoutMs`) for the `tilt up` processes to exit after TERM, so `tilt down` does not race a live Tilt. */
-export declare function waitForTiltUpExit(tiltfilePath: string, timeoutMs?: number, findPids?: (tiltfilePath: string) => number[]): Promise<boolean>;
+/**
+ * Wait (up to `timeoutMs`) for the `tilt up` processes that {@link stopProjectTiltUp} stopped to exit, so `tilt down` does
+ * not race a live Tilt. It asks the system about those pids only: listing every process on each look cost up to 32 `ps`
+ * runs per `flisk down` (#868).
+ */
+export declare function waitForTiltUpExit(pids: number[], timeoutMs?: number, isAlive?: (pid: number) => boolean): Promise<boolean>;

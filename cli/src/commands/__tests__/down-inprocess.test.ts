@@ -771,9 +771,7 @@ describe("flisk down (in-process)", () => {
     expect(cleanup.stopProjectTiltUp).toHaveBeenCalledWith(
       join(root, ".flisk/.flisk-out/Tiltfile"),
     );
-    expect(cleanup.waitForTiltUpExit).toHaveBeenCalledWith(
-      join(root, ".flisk/.flisk-out/Tiltfile"),
-    );
+    expect(cleanup.waitForTiltUpExit).toHaveBeenCalledWith([1234, 5678]);
     expect(run.stdout).toContain("Stopped tilt up (pid 1234, 5678).");
     expect(run.stdout).toContain("Running: tilt down -f .flisk/.flisk-out/Tiltfile");
     const [subcommand, args, options] = tilt.runTilt.mock.calls[0] as unknown as [
