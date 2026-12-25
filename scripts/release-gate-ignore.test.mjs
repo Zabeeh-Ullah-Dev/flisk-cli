@@ -28,3 +28,18 @@ test("every release gate skips Dependabot's own update job and nothing else new"
 		);
 	}
 });
+
+test("every release gate skips the PR bot only when it was cancelled", () => {
+	const lines = [
+		"PR bot\tcompleted\tcancelled",
+		"PR bot\tcompleted\tfailure",
+		"PR bot\tcompleted\ttimed_out",
+		"PR bot\tin_progress\t",
+		"PR bot 2\tcompleted\tcancelled",
+		"Test\tcompleted\tcancelled",
+	];
+	for (const ignore of ignores) {
+		const left = execFileSync("grep", ["-Ev", `^(${ignore})`], { input: `${lines.join("\n")}\n`, encoding: "utf8" });
+		assert.deepEqual(left.trimEnd().split("\n"), lines.slice(1));
+	}
+});

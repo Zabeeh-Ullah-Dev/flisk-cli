@@ -46,8 +46,9 @@ jobs:
     if: always() && needs.package.result == 'success'
     uses: flisk-sh/.github/.github/workflows/release-gate.yml@895cc2d284682be1bb8d3bb8494cea0d79ae8657 # v1.5.0 (+1320d44)
     with:
-      # the default, plus Dependabot's own update job: it runs on main's commit and says nothing about the release (1.4.89). The name ends at a tab
-      ignore: "^(Release gate|release|publish)|Dependabot[[:cntrl:]]"
+      # the default, plus Dependabot's own update job: it runs on main's commit and says nothing about the release (1.4.89). The name ends at a tab.
+      # "PR bot" writes comments and labels; a newer run cancels the older one, which stopped 1.4.93. Only cancelled is skipped, never a failure
+      ignore: "^(Release gate|release|publish)|Dependabot[[:cntrl:]]|PR bot[[:cntrl:]]completed[[:cntrl:]]cancelled$"
     permissions:
       contents: read
       checks: read
