@@ -54,4 +54,6 @@ export interface ServiceRuntimeState {
     lastExitCode?: number | null;
     /** Repeated automatic restarts within the crash-loop detection window. */
     crashLooping?: boolean;
+    /** `flisk up --only`, a stack name or a profile left this service out on purpose, so it is not counted as unhealthy. */
+    isLeftOut?: boolean;
 }

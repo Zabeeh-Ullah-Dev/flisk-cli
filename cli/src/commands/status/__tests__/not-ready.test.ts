@@ -81,6 +81,12 @@ describe("strictNotReady", () => {
 });
 
 describe("strictNotReadyForRun", () => {
+  it("does not fail for services that up --only left out, unless nothing else was meant to run (#982)", () => {
+    const leftOut: ServiceRuntimeState = { status: "stopped", isLeftOut: true };
+    expect(strictNotReadyForRun([web, api], { web: state("ready"), api: leftOut }, 2)).toEqual([]);
+    expect(strictNotReadyForRun([api], { api: leftOut }, 2)).toBeNull();
+  });
+
   it("names a stopped service when another is ready (#601)", () => {
     expect(
       strictNotReadyForRun([web, api], { web: state("ready"), api: state("stopped") }, 2),

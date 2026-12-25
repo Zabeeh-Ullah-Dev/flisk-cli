@@ -53,6 +53,24 @@ vi.mock("../../utils/up-wait.js", async (importOriginal) => ({
   ...waitLogs,
 }));
 
+const tilt = vi.hoisted(() => ({
+  isTiltAvailable: vi.fn(async () => true),
+  tiltGetUiResources: vi.fn(async (): Promise<string | null> => null),
+  readTiltFocus: vi.fn(async (): Promise<string[] | null> => null),
+}));
+vi.mock("../../utils/tilt.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../utils/tilt.js")>()),
+  isTiltAvailable: tilt.isTiltAvailable,
+}));
+vi.mock("../../utils/up-readiness.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../utils/up-readiness.js")>()),
+  tiltGetUiResources: tilt.tiltGetUiResources,
+}));
+vi.mock("../../utils/tilt-focus.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../utils/tilt-focus.js")>()),
+  readTiltFocus: tilt.readTiltFocus,
+}));
+
 import { waitCommand } from "../wait.js";
 
 function resetOptions(command: Command): void {
@@ -226,5 +244,42 @@ describe("flisk wait (in-process)", () => {
     expect(run.status).toBe(1);
     expect(run.stderr).toContain("flisk wait:");
     expect(run.stderr).toContain("api");
+  });
+
+  describe("after up --only in a Docker project (#982)", () => {
+    beforeEach(() => {
+      nativeService.isNativeProject.mockReturnValue(false);
+      const item = (name: string, state: string, status: string) => ({
+        metadata: { name },
+        status: { updateStatus: status, runtimeStatus: status, disableStatus: { state } },
+      });
+      tilt.tiltGetUiResources.mockResolvedValue(
+        JSON.stringify({ items: [item("api", "Enabled", "ok"), item("web", "Disabled", "none")] }),
+      );
+      tilt.readTiltFocus.mockResolvedValue(["api"]);
+    });
+
+    it("waits only for the services of the run", async () => {
+      const run = await runWait(["--json"]);
+      expect(run.status, run.stderr).toBeUndefined();
+      const { data } = parseEnvelope(run.stdout);
+      expect(data).toMatchObject({ ok: true, state: "ready", unhealthy: [] });
+      expect((data as { services: { name: string }[] }).services.map((s) => s.name)).toEqual([
+        "api",
+      ]);
+    });
+
+    it("still fails for a left out service that is named", async () => {
+      const run = await runWait(["web", "--json"]);
+      expect(run.status).toBe(1);
+      expect(parseEnvelope(run.stdout).data).toMatchObject({ unhealthy: ["web"] });
+    });
+
+    it("fails for a Disabled service when the run was not limited", async () => {
+      tilt.readTiltFocus.mockResolvedValue(null);
+      const run = await runWait(["--json"]);
+      expect(run.status).toBe(1);
+      expect(parseEnvelope(run.stdout).data).toMatchObject({ unhealthy: ["web"] });
+    });
   });
 });

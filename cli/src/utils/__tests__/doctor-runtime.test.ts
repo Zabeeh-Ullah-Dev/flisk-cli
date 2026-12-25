@@ -462,10 +462,8 @@ describe("doctor-runtime utilities", () => {
           ],
         });
 
-        expect(findStaleDisabledResources(fixture, tmpDir)).toEqual([
-          "orders-api",
-          "orders-api-image",
-        ]);
+        // The image step belongs to orders-api, so only the service is named.
+        expect(findStaleDisabledResources(fixture, tmpDir)).toEqual(["orders-api"]);
       } finally {
         rmSync(tmpDir, { recursive: true, force: true });
       }
@@ -518,6 +516,21 @@ describe("doctor-runtime utilities", () => {
           expect(findStaleDisabledResources(fixture, tmpDir)).toEqual(["orders-api-image"]);
         },
       );
+    });
+
+    it("expects only what the run was asked to start (#982)", () => {
+      withShopOrdersProject("_ALWAYS_ENABLED_INFRA_RESOURCES = ['init-networks']", (tmpDir) => {
+        const fixture = JSON.stringify({
+          items: [
+            { metadata: { name: "web" }, status: { updateStatus: "ok", runtimeStatus: "ok" } },
+            disabledResource("orders-api"),
+            disabledResource("orders-api-done"),
+          ],
+        });
+        expect(findStaleDisabledResources(fixture, tmpDir, ["web"])).toEqual([]);
+        expect(findStaleDisabledResources(fixture, tmpDir, ["orders-api"])).toEqual(["orders-api"]);
+        expect(findStaleDisabledResources(fixture, tmpDir, ["shop"])).toEqual(["orders-api"]);
+      });
     });
 
     it("stays healthy when only run-only resources are Disabled", () => {

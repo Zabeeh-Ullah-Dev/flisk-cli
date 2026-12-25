@@ -14,9 +14,12 @@ export function isUnhealthyState(state) {
 export function hasNoOwnProcess(resource, state) {
     return resource.type === DATABASE_RESOURCE_TYPE && (state?.status ?? "unknown") === "unknown";
 }
-/** The services a healthy count is out of: every one that has a process to be healthy. */
+/** The services a healthy count is out of: every one this run started that has a process to be healthy. */
 export function healthCountedResources(resources, states) {
-    return resources.filter((resource) => !hasNoOwnProcess(resource, states?.[resource.name]));
+    return resources.filter((resource) => {
+        const state = states?.[resource.name];
+        return !state?.isLeftOut && !hasNoOwnProcess(resource, state);
+    });
 }
 /** Services grouped by stack, then the ones without a stack, each with its healthy/total count. */
 export function groupServicesByStack(stacks, unassigned, states) {

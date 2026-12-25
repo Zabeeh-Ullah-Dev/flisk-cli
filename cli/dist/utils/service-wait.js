@@ -141,7 +141,7 @@ export async function waitForServices(resources, requested, timeoutSeconds, deps
     if (unknown.length > 0) {
         return outcome("unknown-service", { states: {} }, [], [], [], timeoutSeconds, unknown);
     }
-    const selected = selectedResources(resources, requested);
+    let selected = selectedResources(resources, requested);
     const now = deps.now ?? Date.now;
     const sleep = deps.sleep ?? ((ms) => new Promise((done) => setTimeout(done, ms)));
     const intervalMs = deps.intervalMs ?? DEFAULT_INTERVAL_MS;
@@ -156,6 +156,9 @@ export async function waitForServices(resources, requested, timeoutSeconds, deps
                 : selected.map((resource) => resource.name), timeoutSeconds, [], true), deps.fetchLogTails, LOG_TAIL_GRACE_MS);
         }
         last = snapshot;
+        if (requested.length === 0) {
+            selected = resources.filter((resource) => !snapshot.leftOut?.has(resource.name));
+        }
         const failures = failuresOf(last, selected);
         const notReady = strictNotReady(selected, last.states);
         // `up --only` leaves the other services stopped: they are not healthy, so they are not ready.

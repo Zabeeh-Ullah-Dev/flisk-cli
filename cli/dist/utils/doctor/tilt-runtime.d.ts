@@ -24,8 +24,11 @@ export declare function isPortPublishFailure(error: string): boolean;
  * `docker compose up --no-build` triggers that a healthy focused run leaves
  * Disabled by design, so counting them sends callers to restart a stack that
  * needs no restart (flisk#3660).
+ *
+ * `focus` is what the running Tilt was asked to start ({@link parseTiltFocus}). With it, only the services it covers are
+ * expected: `flisk up --only web` leaves the others Disabled on purpose (#982).
  */
-export declare function findStaleDisabledResources(jsonText: string, projectRoot?: string | null): string[];
+export declare function findStaleDisabledResources(jsonText: string, projectRoot?: string | null, focus?: readonly string[] | null): string[];
 /**
  * Resource names with `sablier: {enable: true, deferStart: true}` in their
  * manifest (openspec/changes/prioritized-cold-start): these are expected to

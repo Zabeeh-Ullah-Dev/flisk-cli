@@ -19,7 +19,7 @@ export declare function isUnhealthyState(state: ServiceRuntimeState | undefined)
  * can be neither healthy nor failing. A database with its own container has a state and counts like any service.
  */
 export declare function hasNoOwnProcess(resource: Pick<DiscoveredResource, "type">, state: ServiceRuntimeState | undefined): boolean;
-/** The services a healthy count is out of: every one that has a process to be healthy. */
+/** The services a healthy count is out of: every one this run started that has a process to be healthy. */
 export declare function healthCountedResources<T extends Pick<DiscoveredResource, "name" | "type">>(resources: readonly T[], states: Record<string, ServiceRuntimeState> | null): T[];
 export interface StatusGroup {
     name: string;

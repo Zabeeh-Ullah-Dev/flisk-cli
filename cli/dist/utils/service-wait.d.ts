@@ -29,6 +29,8 @@ export interface ServiceWaitSnapshot {
     /** The same readiness object `up --wait` and `status --json` evaluate. */
     readiness?: ReadinessResult | null;
     settled?: boolean;
+    /** Services this run was not asked to start. A wait for the whole project does not hold for them. */
+    leftOut?: ReadonlySet<string>;
 }
 export interface ServiceWaitDeps {
     snapshot: () => Promise<ServiceWaitSnapshot> | ServiceWaitSnapshot;

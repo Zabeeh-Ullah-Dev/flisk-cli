@@ -38,12 +38,15 @@ export function hasNoOwnProcess(
   return resource.type === DATABASE_RESOURCE_TYPE && (state?.status ?? "unknown") === "unknown";
 }
 
-/** The services a healthy count is out of: every one that has a process to be healthy. */
+/** The services a healthy count is out of: every one this run started that has a process to be healthy. */
 export function healthCountedResources<T extends Pick<DiscoveredResource, "name" | "type">>(
   resources: readonly T[],
   states: Record<string, ServiceRuntimeState> | null,
 ): T[] {
-  return resources.filter((resource) => !hasNoOwnProcess(resource, states?.[resource.name]));
+  return resources.filter((resource) => {
+    const state = states?.[resource.name];
+    return !state?.isLeftOut && !hasNoOwnProcess(resource, state);
+  });
 }
 
 export interface StatusGroup {

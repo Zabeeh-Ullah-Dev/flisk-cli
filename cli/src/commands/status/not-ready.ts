@@ -19,12 +19,15 @@ export function strictNotReadyForRun(
   states: Record<string, ServiceRuntimeState> | null,
   discoveredCount: number,
 ): string[] | null {
-  if (launched.length === 0 && discoveredCount > 0 && states !== null) return null;
+  const isNoneMeantToRun = launched.every((resource) => states?.[resource.name]?.isLeftOut);
+  if (isNoneMeantToRun && discoveredCount > 0 && states !== null) return null;
   const notReady = strictNotReady(launched, states);
   if (notReady === null) return null;
   const blocked = new Set(notReady);
   for (const resource of launched) {
-    if (states?.[resource.name]?.status === "stopped") blocked.add(resource.name);
+    const state = states?.[resource.name];
+    // What `up --only` left out is not meant to run, so it does not fail the gate (#982).
+    if (state?.status === "stopped" && !state.isLeftOut) blocked.add(resource.name);
   }
   return launched.map((resource) => resource.name).filter((name) => blocked.has(name));
 }

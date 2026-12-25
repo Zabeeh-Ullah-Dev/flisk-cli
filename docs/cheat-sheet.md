@@ -418,7 +418,7 @@ flisk up --json &                # one JSON object when ready; Tilt keeps runnin
 
 | Flag | Effect |
 | --- | --- |
-| `--only <services...>` | Start only these services, plus their `dependsOn` services and shared infrastructure. With a stack, names must belong to it |
+| `--only <services...>` | Start only these services, plus their `dependsOn` services and shared infrastructure. With a stack, names must belong to it. In a Docker project, `flisk status` then shows the others as `stopped (not part of this run)`, and `flisk wait` without names waits only for the services of the run |
 | `--profile <names...>` | Also start the services whose `profiles` in `service.json` include one of these names; without it they are left out. A name no service declares is refused |
 | `--env-file <path>` | Use this project env file for the run instead of .env (for example: --env-file .env.integration) |
 | `--no-gateway` | Run without gateway routing (no Traefik). Needs `"capabilities": { "gateway": false }` in `.flisk/project.json`; regenerates `.flisk/.flisk-out/` from it |

@@ -11,14 +11,17 @@ export { strictNotReady };
  * needs for its own stopped handling, so the stopped merge lives here in the `status` wrapper.
  */
 export function strictNotReadyForRun(launched, states, discoveredCount) {
-    if (launched.length === 0 && discoveredCount > 0 && states !== null)
+    const isNoneMeantToRun = launched.every((resource) => states?.[resource.name]?.isLeftOut);
+    if (isNoneMeantToRun && discoveredCount > 0 && states !== null)
         return null;
     const notReady = strictNotReady(launched, states);
     if (notReady === null)
         return null;
     const blocked = new Set(notReady);
     for (const resource of launched) {
-        if (states?.[resource.name]?.status === "stopped")
+        const state = states?.[resource.name];
+        // What `up --only` left out is not meant to run, so it does not fail the gate (#982).
+        if (state?.status === "stopped" && !state.isLeftOut)
             blocked.add(resource.name);
     }
     return launched.map((resource) => resource.name).filter((name) => blocked.has(name));

@@ -1,0 +1,1 @@
+- In a Docker project, after `flisk up --only`, `flisk up <stack>` or a run without a profile, `flisk status` and `flisk doctor` no longer ask for a restart because of services you left out, and `flisk wait` waits only for the services of that run (#982).
