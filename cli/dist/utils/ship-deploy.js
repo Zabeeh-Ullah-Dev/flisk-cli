@@ -65,6 +65,8 @@ function refusal({ error, message }) {
         PROJECT_PAGE,
     ]);
 }
+/** What can have happened to a request. Any other word stops the command: it must never pass for a yes. */
+const OUTCOMES = ["waiting", "running", "done", "failed", "expired", "refused"];
 /** The access token is only in the header and never in an error. */
 function connectToGateway({ accessToken, origin = CONNECTORS_ORIGIN, fetch: fetchFn = fetch, }) {
     const notUnderstood = () => new RequestError("SHIP_REFUSED", `${new URL(origin).host} sent an answer this version does not understand`, ["Update Flisk, then run `flisk ship` again"]);
@@ -123,7 +125,7 @@ function connectToGateway({ accessToken, origin = CONNECTORS_ORIGIN, fetch: fetc
                     PROJECT_PAGE,
                 ]);
             }
-            if (typeof outcome.status !== "string")
+            if (!OUTCOMES.includes(textOf(outcome.status)))
                 throw notUnderstood();
             return outcome;
         },
@@ -213,6 +215,11 @@ export async function deployWithShip(options) {
         const { status, reason } = await readOutcome(request);
         if (status === "expired")
             throw notApproved();
+        if (status === "refused") {
+            throw shipError("DEPLOY_REFUSED", "You refused the deploy. Nothing was deployed.", [
+                "Run `flisk ship` again if you change your mind",
+            ]);
+        }
         isAnswered = status !== "waiting";
         if (status !== "done" && status !== "failed")
             return null;

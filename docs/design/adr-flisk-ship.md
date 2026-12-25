@@ -62,7 +62,7 @@ Live: https://shop.flisk.sh/
 
 - The CLI signs in and deploys through `connectors.flisk.si` (connectors ADR 0130, 0131 and 0153, ship ADR 0028).
 - When nobody is signed in, a person in a terminal signs in first, the same way as with `flisk login`. A script or an agent gets step 1 instead: the address of Ship's page.
-- Every deploy needs a yes on `account.flisk.si`, because the gateway runs a write only after the person approves it there. The CLI asks the gateway what happened to its request ([connectors ADR 0154](https://github.com/flisk-sh/connectors/blob/main/docs/adr/0154-an-agent-learns-what-happened-to-its-change.md)), so it shows at once why Ship refused a deploy. The gateway drops a request after 10 minutes.
+- Every deploy needs a yes on `account.flisk.si`, because the gateway runs a write only after the person approves it there. The CLI asks the gateway what happened to its request ([connectors ADR 0154](https://github.com/flisk-sh/connectors/blob/main/docs/adr/0154-an-agent-learns-what-happened-to-its-change.md)), so it shows at once why Ship refused a deploy, or that the person refused it. The gateway drops a request after 10 minutes.
 - It checks progress at most every 10 seconds. If the deploy fails, it prints the last log lines and exits with an error.
 - `--json` prints the result of the deploy in `data.deployment`, which is `null` when nobody is signed in. `--json` and `--no-open` open no browser; the address to approve is printed, with `--json` on stderr.
 - `flisk mcp` gets no ship tool. Agents use the `ship` connector, which has its own approval.

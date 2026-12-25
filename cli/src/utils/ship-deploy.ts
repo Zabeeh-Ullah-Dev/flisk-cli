@@ -98,6 +98,9 @@ function refusal({ error, message }: Json): RequestError {
   ]);
 }
 
+/** What can have happened to a request. Any other word stops the command: it must never pass for a yes. */
+const OUTCOMES = ["waiting", "running", "done", "failed", "expired", "refused"];
+
 interface Gateway {
   /** One MCP `call` of the ship connector. */
   callShip: (action: string, args?: Json) => Promise<Json>;
@@ -168,7 +171,7 @@ function connectToGateway({
           PROJECT_PAGE,
         ]);
       }
-      if (typeof outcome.status !== "string") throw notUnderstood();
+      if (!OUTCOMES.includes(textOf(outcome.status))) throw notUnderstood();
       return outcome;
     },
   };
@@ -278,6 +281,11 @@ export async function deployWithShip(options: ShipDeployOptions): Promise<Deploy
     async () => {
       const { status, reason } = await readOutcome(request);
       if (status === "expired") throw notApproved();
+      if (status === "refused") {
+        throw shipError("DEPLOY_REFUSED", "You refused the deploy. Nothing was deployed.", [
+          "Run `flisk ship` again if you change your mind",
+        ]);
+      }
       isAnswered = status !== "waiting";
       if (status !== "done" && status !== "failed") return null;
       // Also after a failure: when Ship answers too late, the deploy may have started all the same.

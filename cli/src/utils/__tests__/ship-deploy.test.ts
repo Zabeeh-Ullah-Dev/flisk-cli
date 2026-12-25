@@ -144,6 +144,29 @@ describe("deployWithShip", () => {
     expect(world.onStarted).not.toHaveBeenCalled();
   });
 
+  it.each<[string, Answer, { code: string; message: unknown }]>([
+    [
+      "the person refused it",
+      outcome("refused"),
+      { code: "DEPLOY_REFUSED", message: "You refused the deploy. Nothing was deployed." },
+    ],
+    [
+      "the gateway says a word this version does not know",
+      outcome("postponed"),
+      { code: "SHIP_REFUSED", message: expect.stringContaining("does not understand") },
+    ],
+  ])("stops at once and claims no approval: %s", async (_why, answer, error) => {
+    // A second look would find a deploy, so this fails if the command goes on.
+    const world = gateway({
+      projects: [data([shop("old")]), data([shop("new")])],
+      deploy: [PENDING],
+      outcome: [answer, DONE],
+      deployment: [LIVE],
+    });
+    await expect(world.deploy()).rejects.toMatchObject(error);
+    expect(world.onStarted).not.toHaveBeenCalled();
+  });
+
   it("says at once why Ship refused an approved deploy", async () => {
     const world = gateway({
       projects: [data([shop(null, null)])],
