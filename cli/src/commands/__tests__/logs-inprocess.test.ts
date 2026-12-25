@@ -227,7 +227,7 @@ describe("flisk logs (in-process)", () => {
         "/project",
         ["api", "frontend"],
         {
-          tail: 50,
+          tail: 51,
           sinceMs: undefined,
           run: "current",
         },
@@ -372,7 +372,7 @@ describe("flisk logs (in-process)", () => {
         "broken-svc",
       ]);
       expect(nativeRuntime.readNativeLogLines).toHaveBeenCalledWith("/project", ["broken-svc"], {
-        tail: 200,
+        tail: 201,
         sinceMs: undefined,
         run: "current",
       });
@@ -542,7 +542,7 @@ describe("flisk logs (in-process)", () => {
         ],
       });
       expect(nativeRuntime.readNativeLogLines).toHaveBeenCalledWith("/project", ["api"], {
-        tail: 200,
+        tail: 201,
         sinceMs: undefined,
         run: "previous",
       });
@@ -715,7 +715,7 @@ describe("flisk logs (in-process)", () => {
       expect(nativeRuntime.readNativeLogLines).toHaveBeenCalledWith(
         root,
         ["api"],
-        expect.objectContaining({ tail: 200 }),
+        expect.objectContaining({ tail: 201 }),
       );
     });
 
@@ -731,7 +731,7 @@ describe("flisk logs (in-process)", () => {
       expect(data.unhealthy).toEqual([{ name: "frontend", status: "pending", reason: "starting" }]);
       // No run start is on record, so the read is not time-scoped.
       expect(nativeRuntime.readNativeLogLines).toHaveBeenCalledWith("/project", ["frontend"], {
-        tail: 200,
+        tail: 201,
         sinceMs: undefined,
         run: "current",
       });
@@ -773,6 +773,23 @@ describe("flisk logs (in-process)", () => {
 
       expect(data.lines.map((l: NativeLogLine) => l.seq)).toEqual([2, 3]);
       expect(data.truncated).toBe(true);
+    });
+
+    it("--after with --grep pages matches 2, 2 and 1 without gaps or repeats (#1316)", async () => {
+      nativeRuntime.readNativeLogLines.mockReturnValue(
+        Array.from({ length: 10 }, (_, index) =>
+          numbered(index + 1, "api", index % 2 === 0 ? `ERROR ${index + 1}` : `fine ${index + 1}`),
+        ),
+      );
+      const pages: number[][] = [];
+      let after = "0";
+      for (let read = 0; read < 4; read += 1) {
+        const run = await runLogs(["--json", "--after", after, "--tail", "2", "--grep", "ERROR"]);
+        const data = parseEnvelope(run.stdout).data;
+        pages.push(data.lines.map((l: NativeLogLine) => l.seq));
+        after = String(data.nextCursor);
+      }
+      expect(pages).toEqual([[1, 3], [5, 7], [9], []]);
     });
 
     it("an unchanged log returns no lines and the same nextCursor", async () => {

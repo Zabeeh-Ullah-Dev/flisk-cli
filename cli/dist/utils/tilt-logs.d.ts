@@ -48,16 +48,27 @@ export declare function filterLogSource<T extends {
 export declare function compileLogGrep(pattern: string): RegExp;
 /** Context is a non-negative safe integer; it is clipped to the selected log window. */
 export declare function isValidLogContext(value: string): boolean;
+/** The lines to report for a content filter, and the first match a forward page had to leave out. */
+export interface LogContentSelection<T> {
+    lines: Array<T & {
+        match: boolean;
+    }>;
+    /** True when more lines matched than `limit` allows. */
+    hasOmitted: boolean;
+}
 /**
- * Match redacted content within the selected window, retaining neighbors from the same service only.
- * Tilt can batch multiple physical lines in one message. Expand those only for content filtering,
- * preserving metadata and input order. Merge overlapping context ranges so no line appears twice.
+ * Keep up to `limit` matching lines with `context` neighbours of the same service around each. The limit counts matches and
+ * is applied before the context is added, so a selected match is never pushed out by its own context (#1315).
+ * `from: "end"` takes the newest matches. `from: "start"` takes the oldest and stops before the first match it leaves out,
+ * so a reader that continues after the last returned line meets that match next (#1316).
  */
-export declare function filterLogContent<T extends {
+export declare function selectLogContent<T extends {
     resource: string | null;
     text: string;
-}>(lines: readonly T[], pattern: RegExp, context: number): Array<T & {
-    match: boolean;
-}>;
+}>(lines: readonly T[], pattern: RegExp, { context, limit, from }: {
+    context: number;
+    limit: number;
+    from: "start" | "end";
+}): LogContentSelection<T>;
 /** True when `tilt logs` failed because no Tilt server answered, as opposed to rejecting its arguments. */
 export declare function isTiltConnectionFailure(stderr: string): boolean;

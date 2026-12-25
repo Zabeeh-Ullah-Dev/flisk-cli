@@ -8,7 +8,8 @@ import { STANDARD_PORTS } from "../utils/constants.js";
 import { getDeferredResourceNames } from "../utils/doctor-runtime.js";
 import { errorFactories, FliskError, runCommand, showErrorAndExit } from "../utils/errors.js";
 import { resolveRuntimeTiltPort } from "../utils/host-port-config.js";
-import { applyLogCursor, isOutOfRangeCursor, isValidCursor } from "../utils/log-cursors.js";
+import { isOutOfRangeCursor, isValidCursor } from "../utils/log-cursors.js";
+import { pageLogLines } from "../utils/log-page.js";
 import { createMachineEnvelope, toMachineError } from "../utils/machine-output.js";
 import { isValidNativeRun } from "../utils/native-log.js";
 import { isNativeRunSupervisorAlive, nativeRunIdsByService, nativeServiceStates, nativeUnhealthyServices, readNativeLogLines, readNativeRunState, recordedNativeServiceNames, } from "../utils/native-runtime.js";
@@ -21,7 +22,7 @@ import { deriveServiceStates } from "../utils/service-runtime-state.js";
 import { discoverResourcesWithProblems, warnAboutSkippedFiles } from "../utils/services.js";
 import { hasNoOwnProcess, unhealthyServiceNames, } from "../utils/status-groups.js";
 import { isTiltAvailable, runTilt } from "../utils/tilt.js";
-import { compileLogGrep, DEFAULT_LOG_TAIL, filterLogContent, filterLogLinesSince, filterLogSource, isTiltConnectionFailure, isValidLogContext, isValidLogSource, isValidSince, isValidTail, LOG_SOURCES, MAX_LOG_TAIL, parseTiltLogLines, parseTiltWebviewLogLines, sinceMilliseconds, } from "../utils/tilt-logs.js";
+import { compileLogGrep, DEFAULT_LOG_TAIL, filterLogLinesSince, filterLogSource, isTiltConnectionFailure, isValidLogContext, isValidLogSource, isValidSince, isValidTail, LOG_SOURCES, MAX_LOG_TAIL, parseTiltLogLines, parseTiltWebviewLogLines, sinceMilliseconds, } from "../utils/tilt-logs.js";
 import { tiltUnreachableMessage } from "../utils/tilt-unreachable-message.js";
 import { isValidPort } from "../utils/validation.js";
 /** Resource names Tilt knows about, or null when they cannot be listed (the logs call then reports the real error). */
@@ -172,6 +173,11 @@ export const logsCommand = addProjectOption(attachNoPositionalHint(new Command("
     }
     const tail = Number(options.tail);
     const after = options.after === undefined ? undefined : Number(options.after);
+    // --source, --grep and --after pick lines before --tail counts them, so they need the whole window. A plain read
+    // takes one extra line, which tells whether --tail left older ones out (#1315, #1316, #1317).
+    const readLimit = source || options.grep !== undefined || after !== undefined
+        ? MAX_LOG_TAIL
+        : Math.min(tail + 1, MAX_LOG_TAIL);
     const services = parseServiceNames(options.service) ?? [];
     const reportAllHealthy = (stopped = []) => {
         if (options.json) {
@@ -320,7 +326,7 @@ export const logsCommand = addProjectOption(attachNoPositionalHint(new Command("
             // Lines were masked when written; masking again covers a log from before a secret was added, and the guard masks a
             // private key that spans lines.
             const read = readNativeLogLines(projectRoot, selected, {
-                tail: source ? MAX_LOG_TAIL : tail,
+                tail: readLimit,
                 sinceMs,
                 run: runSelector,
                 ...(runSelector === "current" && Number.isFinite(startedAt)
@@ -328,9 +334,14 @@ export const logsCommand = addProjectOption(attachNoPositionalHint(new Command("
                     : {}),
             });
             // Number before redaction: a secret added later must not move a line's seq.
-            const page = applyLogCursor((source ? filterLogSource(read, source) : read).slice(-tail), after);
-            const redacted = redactLogLines(page.lines, secrets);
-            const lines = grep ? filterLogContent(redacted, grep, context) : redacted;
+            const page = pageLogLines(source ? filterLogSource(read, source) : read, {
+                tail,
+                after,
+                grep,
+                context,
+                redact: (window) => redactLogLines(window, secrets),
+            });
+            const lines = page.lines;
             const now = Date.now();
             const restarts = runSelector === "current"
                 ? selected.flatMap((name) => {
@@ -480,10 +491,11 @@ export const logsCommand = addProjectOption(attachNoPositionalHint(new Command("
                 ? parsed.filter((line) => line.resource !== null && selectedServices.includes(line.resource))
                 : parsed;
             const dated = filterLogLinesSince(scoped, sinceMilliseconds(options.since));
-            windowLines = redactLogLines((source ? filterLogSource(dated, source) : dated).slice(-tail), secrets);
+            windowLines = redactLogLines(source ? filterLogSource(dated, source) : dated, secrets);
         }
         else {
-            const args = ["--port", activePortText, "--tail", String(source ? MAX_LOG_TAIL : tail)];
+            const fetchTail = structured ? readLimit : tail;
+            const args = ["--port", activePortText, "--tail", String(fetchTail)];
             if (structured)
                 args.push("--json");
             // `--` so a service name that starts with "-" is never read as a Tilt flag.
@@ -501,12 +513,11 @@ export const logsCommand = addProjectOption(attachNoPositionalHint(new Command("
                 process.stdout.write(redactSecrets(result.stdout, secrets));
                 return;
             }
-            const parsed = parseTiltLogLines(result.stdout, source ? MAX_LOG_TAIL : tail);
-            windowLines = redactLogLines((source ? filterLogSource(parsed, source) : parsed).slice(-tail), secrets);
+            const parsed = parseTiltLogLines(result.stdout, fetchTail);
+            windowLines = redactLogLines(source ? filterLogSource(parsed, source) : parsed, secrets);
         }
-        const page = applyLogCursor(windowLines, after);
-        const redacted = page.lines;
-        const lines = grep ? filterLogContent(redacted, grep, context) : redacted;
+        const page = pageLogLines(windowLines, { tail, after, grep, context });
+        const lines = page.lines;
         if (!options.json) {
             const width = Math.max(0, ...lines.map((line) => line.resource?.length ?? 0));
             for (const line of lines) {

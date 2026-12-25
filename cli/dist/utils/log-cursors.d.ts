@@ -40,6 +40,6 @@ export declare function isOutOfRangeCursor(value: string): boolean;
  * the high part of its number and a hash of its content the low part, so the same line keeps its number when older
  * lines leave the tail. `nextCursor` stays put when nothing new arrived: `max(after, last number)`.
  */
-export declare function applyLogCursor<T extends CursorLine>(lines: readonly T[], after?: number): CursorPage<T & {
+export declare function applyLogCursor<T extends CursorLine>(lines: readonly T[], after?: number, limit?: number): CursorPage<T & {
     seq: number;
 }>;
