@@ -16,7 +16,7 @@
       "id": "next-app",
       "folder": "create-next-app",
       "repository": "flisk-sh/flisk-template-next-app",
-      "tag": "v1.1.0",
+      "tag": "v1.1.1",
       "port": 3000,
       "healthCheckPath": "/",
       "upstream": "npx create-next-app@latest",
