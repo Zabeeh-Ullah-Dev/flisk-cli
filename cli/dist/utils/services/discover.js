@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { dirname, join } from "node:path";
 import { SERVICE_JSON, SKIP_DIRECTORIES } from "../constants.js";
 import { declaredDependsOn } from "../dependency-graph.js";
-import { namesDirectoryLiterally, readDiscoveryPaths } from "../discovery-paths.js";
+import { isPathDiscovered, namesDirectoryLiterally, readDiscoveryPaths, } from "../discovery-paths.js";
 import { errorFactories, FliskError } from "../errors.js";
 import { declaresCommand, validateNativeServiceFields } from "../native-service.js";
 import { findProjectRoot } from "../paths.js";
@@ -26,8 +26,9 @@ function findServiceJsonFiles(projectRoot) {
 }
 function walkServiceJsonFiles(projectRoot, dir, dirSegments, discoveryPaths, maxDepth = 5) {
     const results = [];
+    const problems = [];
     if (dirSegments.length > maxDepth) {
-        return results;
+        return { paths: results, problems };
     }
     const entries = fs.readdirSync(dir, { withFileTypes: true }).sort(compareNamesByCodeUnit);
     for (const entry of entries) {
@@ -37,24 +38,49 @@ function walkServiceJsonFiles(projectRoot, dir, dirSegments, discoveryPaths, max
             // A skipped folder is still walked when discovery.paths names it, e.g. `vendor/*`.
             if (shouldSkipDirectory(entry.name) &&
                 !namesDirectoryLiterally(projectRoot, childSegments, discoveryPaths)) {
+                // Bounded probe only: a manifest directly inside the skipped folder is stranded
+                // (#1009), so report it with the real reason instead of passing over it silently.
+                // The folder itself is never read, so node_modules-sized trees stay unwalked.
+                // A copy inside a service's own folder (a build that copies service.json to dist/) is not a
+                // service, and neither is a file outside discovery.paths: reporting those would fail `flisk up`.
+                const stranded = join(fullPath, RESOURCE_JSON_FILENAME);
+                try {
+                    if (fs.statSync(stranded).isFile() &&
+                        !entries.some((sibling) => sibling.name === RESOURCE_JSON_FILENAME) &&
+                        isPathDiscovered(projectRoot, fullPath, discoveryPaths)) {
+                        problems.push({
+                            path: stranded,
+                            reason: `discovery skips any folder named ${entry.name}, so \`flisk up\` will not ` +
+                                `start this resource. Move it out of the ${entry.name}/ folder or rename that folder.`,
+                        });
+                    }
+                }
+                catch {
+                    // No manifest directly inside: the usual case for a skipped folder.
+                }
                 continue;
             }
-            results.push(...walkServiceJsonFiles(projectRoot, fullPath, childSegments, discoveryPaths, maxDepth));
+            const child = walkServiceJsonFiles(projectRoot, fullPath, childSegments, discoveryPaths, maxDepth);
+            results.push(...child.paths);
+            problems.push(...child.problems);
         }
         else if (entry.isFile() && entry.name === RESOURCE_JSON_FILENAME) {
             results.push(fullPath);
         }
     }
-    return results;
+    return { paths: results, problems };
 }
-export function discoverServiceManifestPaths(projectRoot) {
+function discoveryWalk(projectRoot) {
     const cached = manifestPathsCache.get(projectRoot);
     if (cached) {
-        return [...cached];
+        return { paths: [...cached.paths], problems: [...cached.problems] };
     }
-    const paths = findServiceJsonFiles(projectRoot);
-    manifestPathsCache.set(projectRoot, paths);
-    return [...paths];
+    const walk = findServiceJsonFiles(projectRoot);
+    manifestPathsCache.set(projectRoot, walk);
+    return { paths: [...walk.paths], problems: [...walk.problems] };
+}
+export function discoverServiceManifestPaths(projectRoot) {
+    return discoveryWalk(projectRoot).paths;
 }
 function shouldSkipDirectory(name) {
     return includes(SKIP_DIRECTORIES, name) || name.startsWith(".");
@@ -175,9 +201,10 @@ export function discoverResourcesWithProblems(projectRoot) {
     if (cached) {
         return { resources: [...cached.resources], problems: [...cached.problems] };
     }
-    const serviceJsonPaths = discoverServiceManifestPaths(projectRoot);
+    const walk = discoveryWalk(projectRoot);
+    const serviceJsonPaths = walk.paths;
     const resources = [];
-    const problems = [];
+    const problems = [...walk.problems];
     for (const path of serviceJsonPaths) {
         try {
             resources.push(parseResource(path));

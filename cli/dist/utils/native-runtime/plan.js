@@ -21,9 +21,14 @@ import { leadingProgram, pathHasRelativeEntry } from "./preflight.js";
  * dependency order it starts in, and the program-availability preflight. Everything here is pure planning —
  * nothing in this module spawns, signals or probes a process.
  */
-/** Defaults for the periodic re-probe of a ready local process (#4692). */
-export const DEFAULT_REPROBE_INTERVAL_MS = 5_000;
+/**
+ * Defaults for the periodic re-probe of a ready local process (#4692). A dead service shows as unhealthy after about six
+ * seconds (#1314), which still leaves a watcher time to rebuild and restart the server after a save.
+ */
+export const DEFAULT_REPROBE_INTERVAL_MS = 2_000;
 export const DEFAULT_REPROBE_RETRIES = 3;
+/** Slower when a failure kills the process (`onFailure: "restart"`), so a rebuild is not mistaken for a dead service. */
+const RESTART_REPROBE_INTERVAL_MS = 5_000;
 /** True for a resource that runs once and exits: a migrator, or a bring-your-own resource with `"restart": "no"`. */
 export function isOneShotJob(config) {
     if (!config)
@@ -182,7 +187,11 @@ export function planNativeRun(selected, vars = process.env, projectRoot, project
                 healthCheck.retries !== undefined ||
                 healthCheck.onFailure !== undefined)
             ? {
-                intervalMs: (healthCheck.interval ?? DEFAULT_REPROBE_INTERVAL_MS / 1000) * 1000,
+                intervalMs: healthCheck.interval !== undefined
+                    ? healthCheck.interval * 1000
+                    : healthCheck.onFailure === "restart"
+                        ? RESTART_REPROBE_INTERVAL_MS
+                        : DEFAULT_REPROBE_INTERVAL_MS,
                 retries: healthCheck.retries ?? DEFAULT_REPROBE_RETRIES,
                 onFailure: healthCheck.onFailure ?? "report",
             }

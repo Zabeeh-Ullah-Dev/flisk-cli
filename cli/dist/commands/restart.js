@@ -171,6 +171,20 @@ export const restartCommand = addProjectOption(new Command("restart"), "restart"
         });
         const discovery = createDiscoveryContext();
         const isNative = isNativeProject(discovery.resources);
+        if (isNative) {
+            const incompatibleMessage = options.rebuild
+                ? "--rebuild applies to Docker/Tilt projects; local-process services have no image to rebuild."
+                : options.port !== undefined
+                    ? "--port applies to Docker/Tilt projects; this project runs local processes."
+                    : undefined;
+            if (incompatibleMessage) {
+                if (options.json) {
+                    console.log(JSON.stringify(createMachineEnvelope(null, [{ code: "USAGE", message: incompatibleMessage }])));
+                    process.exit(2);
+                }
+                showErrorAndExit(incompatibleMessage, 2);
+            }
+        }
         // With no name, a local-process project restarts every service of the run; a container project's
         // name stays required, so its no-name run reports the same usage error it always did.
         if (resourceName === undefined) {

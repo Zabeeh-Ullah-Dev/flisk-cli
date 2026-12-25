@@ -105,6 +105,10 @@ declare const native: {
     nativeUpBanner(run: nativeUp.NativeUpRun): void;
     nativeUpDryRun(run: nativeUp.NativeUpRun): Promise<void>;
     nativeUpRuntimePreflight(run: nativeUp.NativeUpRun): Promise<void>;
+    nativeUpReload(run: nativeUp.NativeUpRun): {
+        plans: readonly runtime.NativeServicePlan[];
+        baseEnv: Readonly<Record<string, string | undefined>>;
+    };
     nativeUpRunRecord(run: nativeUp.NativeUpRun): void;
     nativeUpSupervisor(run: nativeUp.NativeUpRun): void;
     nativeUpGuards(run: nativeUp.NativeUpRun): void;

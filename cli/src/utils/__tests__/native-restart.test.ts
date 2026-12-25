@@ -10,7 +10,7 @@ import {
   readNativeRunState,
   requestNativeRestart,
 } from "../native-runtime.js";
-import { withFailureLogs } from "../native-up.js";
+import { nativeUpReload, withFailureLogs } from "../native-up.js";
 
 const NODE = JSON.stringify(process.execPath);
 const SERVER = `import { createServer } from "node:http";
@@ -274,5 +274,78 @@ describe("failure log diagnostics", () => {
     expect(failure?.logs?.at(-1)?.length).toBeLessThanOrEqual(400);
     expect(failure?.logs?.at(-1)?.endsWith("…")).toBe(true);
     expect(failure?.logs?.[0]).toBe("line 46");
+  });
+});
+
+describe("nativeUpReload (#1320)", () => {
+  it("picks up edits to service.json env and command on reload", () => {
+    const root = createTempDir();
+    mkdirSync(join(root, ".flisk"), { recursive: true });
+    writeFileSync(
+      join(root, ".flisk", "project.json"),
+      JSON.stringify({
+        version: "1.0.0",
+        project: { name: "reload-test", version: "1.0.0" },
+        discovery: { paths: ["services/**"] },
+      }),
+    );
+    mkdirSync(join(root, "services", "api"), { recursive: true });
+    const initialResource = service(join(root, "services", "api"), "api", {
+      appName: "api",
+      appType: "backend",
+      command: `${NODE} -e "setInterval(() => {}, 1000)"`,
+      port: 4199,
+      env: { GREETING: "v1" },
+      schemaVersion: 1,
+    });
+    writeFileSync(
+      join(root, "services", "api", "service.json"),
+      JSON.stringify(initialResource.config),
+    );
+
+    const run = {
+      input: { projectRoot: root, selected: [initialResource], dependencies: {}, dryRun: true },
+      vars: {},
+      databaseNames: [],
+      chosenPorts: new Map<string, number>(),
+      declaredPorts: new Map<string, number>(),
+      quiet: true,
+    } as unknown as Parameters<typeof nativeUpReload>[0];
+
+    expect(nativeUpReload(run).plans[0]?.env.GREETING).toBe("v1");
+
+    writeFileSync(
+      join(root, "services", "api", "service.json"),
+      JSON.stringify({
+        ...initialResource.config,
+        env: { GREETING: "v2" },
+      }),
+    );
+
+    const reloaded = nativeUpReload(run);
+    expect(reloaded.plans[0]?.env.GREETING).toBe("v2");
+
+    // A port chosen for a busy one is kept until service.json names another port.
+    run.declaredPorts.set("api", 4199);
+    run.chosenPorts.set("api", 4300);
+    expect(nativeUpReload(run).plans[0]?.port).toBe(4300);
+    writeFileSync(
+      join(root, "services", "api", "service.json"),
+      JSON.stringify({ ...initialResource.config, port: 4200 }),
+    );
+    expect(nativeUpReload(run).plans[0]?.port).toBe(4200);
+
+    // A service.local.json that cannot be read must not drop the settings the run already has.
+    writeFileSync(join(root, "services", "api", "service.local.json"), "{ broken");
+    run.input.selected = [
+      service(join(root, "services", "api"), "api", {
+        appName: "api",
+        appType: "backend",
+        command: initialResource.config?.command,
+        port: 4199,
+        env: { GREETING: "local" },
+      }),
+    ];
+    expect(nativeUpReload(run).plans[0]?.env.GREETING).toBe("local");
   });
 });

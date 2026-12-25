@@ -247,4 +247,71 @@ describe("native ready-service re-probe (#4692)", () => {
     },
     30_000,
   );
+
+  it("marks a service unhealthy promptly with default reprobe settings when /health dies (#1314)", async () => {
+    const root = createTempDir();
+    const port = await freePort();
+    writeFileSync(
+      join(root, "server.mjs"),
+      `
+import { createServer } from "node:http";
+import { existsSync } from "node:fs";
+const server = createServer((req, res) => {
+  res.writeHead(req.url === "/health" ? 200 : 404);
+  res.end("ok");
+});
+server.listen(Number(process.env.PORT));
+const timer = setInterval(() => {
+  if (existsSync("crash")) {
+    clearInterval(timer);
+    server.closeAllConnections?.();
+    server.close();
+  }
+}, 20);
+setInterval(() => {}, 60_000);
+`,
+    );
+    const plan = planNativeRun(
+      [
+        nativeService(root, "api", {
+          command: `${NODE} server.mjs`,
+          port,
+          healthCheckPath: "/health",
+        }),
+      ],
+      {},
+      root,
+    );
+    expect(plan.services[0]?.reprobe).toBeUndefined();
+
+    const supervisor = new NativeSupervisor(root, plan.services);
+    supervisors.push(supervisor);
+    expect(await supervisor.start()).toEqual([]);
+    expect(nativeServiceStates(root, ["api"]).api.status).toBe("ready");
+
+    writeFileSync(join(root, "crash"), "");
+    await waitFor(() => nativeServiceStates(root, ["api"]).api.status === "unhealthy", 12_000);
+    expect(nativeServiceStates(root, ["api"]).api.reason).toContain(
+      "GET /health failed 3 consecutive probes",
+    );
+  }, 20_000);
+
+  it("keeps the slower interval when a failed health check restarts the process (#1314)", () => {
+    const root = createTempDir();
+    const plan = planNativeRun(
+      [
+        nativeService(root, "report", { command: "node a.mjs", healthCheck: { retries: 4 } }),
+        nativeService(root, "restart", {
+          command: "node b.mjs",
+          healthCheck: { onFailure: "restart" },
+        }),
+      ],
+      {},
+      root,
+    );
+    expect(plan.services.map((service) => service.reprobe)).toEqual([
+      { intervalMs: 2_000, retries: 4, onFailure: "report" },
+      { intervalMs: 5_000, retries: 3, onFailure: "restart" },
+    ]);
+  });
 });

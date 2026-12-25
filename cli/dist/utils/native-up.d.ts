@@ -195,6 +195,11 @@ export declare function nativeUpBanner(run: NativeUpRun): void;
 export declare function nativeUpDryRun(run: NativeUpRun): Promise<void>;
 /** The checks only a real start runs after it passed the dry-run checks: Docker when a container needs it, then the ports. */
 export declare function nativeUpRuntimePreflight(run: NativeUpRun): Promise<void>;
+/** What a restart (`flisk restart`, the MCP resource_restart) replans from: the env and service.json as they are now (#1320). */
+export declare function nativeUpReload(run: NativeUpRun): {
+    plans: readonly NativeServicePlan[];
+    baseEnv: Readonly<Record<string, string | undefined>>;
+};
 /**
  * Records the shared-Postgres databases this run uses, so `flisk doctor` can compare the names running checkouts
  * actually claim rather than the names a fresh `flisk up` would derive (#5132).
