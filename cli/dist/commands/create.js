@@ -27,6 +27,7 @@ import { runJsonCommand } from "../utils/json-command.js";
 import { findProjectRoot } from "../utils/paths.js";
 import { findOnPath } from "../utils/which.js";
 import { collectAnswers, installHelp, isInteractive, } from "./create/answers.js";
+import { offerBunInstall } from "./create/install-bun.js";
 import { assertFolderIsFree, claimFolder, createdResources, createJsonData, dryRunResult, installServices, resolveStartIntent, runPlanSteps, startBlockers, startProject, writeProjectReadme, } from "./create/install-plan.js";
 import { generatedServices, localInstallPlan, nextSteps, registerLocalWorkspaces, } from "./create/recovery.js";
 import { confirmCreate } from "./create/review.js";
@@ -122,7 +123,8 @@ async function runCreate(nameArg, options) {
     // check and left the empty folder behind. A starter and the Docker route need no local
     // programs here, so missingPrograms is empty for both and they are never gated.
     const missingLocalPrograms = missingPrograms(answers, (program) => findOnPath(program) !== null);
-    if (missingLocalPrograms.length > 0) {
+    if (missingLocalPrograms.length > 0 &&
+        !(await offerBunInstall(missingLocalPrograms, interactive))) {
         throw new FliskError(`Cannot create ${answers.name} yet: ${missingLocalPrograms.join(", ")} ${missingLocalPrograms.length === 1 ? "is" : "are"} not installed. Nothing was written.`, [
             ...installHelp(missingLocalPrograms).map((line) => line.trim()),
             `Then run flisk create ${answers.name} again.`,

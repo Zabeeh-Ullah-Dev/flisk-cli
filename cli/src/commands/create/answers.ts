@@ -37,6 +37,7 @@ import {
 import { FliskError } from "../../utils/errors.js";
 import { bunInstallCommand } from "../../utils/install-commands.js";
 import { suggestClosest } from "../../utils/suggestions.js";
+import { BUN_NPM_COMMAND } from "./install-bun.js";
 
 /** The shape of an app: what to ask about. These are choices about the journey, not generators. */
 type AppShape = "both" | "web" | "api" | "starter" | "custom";
@@ -69,7 +70,7 @@ const SHAPE_CHOICES: ArrowChoice<AppShape>[] = [
 const INSTALL_HELP: Record<string, string> = {
   node: "Node.js (also gives you npm): https://nodejs.org",
   npm: "npm comes with Node.js: https://nodejs.org",
-  bun: `Bun: ${bunInstallCommand}`,
+  bun: `Bun: ${BUN_NPM_COMMAND} (or: ${bunInstallCommand})`,
   go: "Go: https://go.dev/dl",
   cargo: "Rust: https://rustup.rs",
   python3: "Python: https://www.python.org/downloads",

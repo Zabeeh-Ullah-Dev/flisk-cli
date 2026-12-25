@@ -40,6 +40,7 @@ import {
   installHelp,
   isInteractive,
 } from "./create/answers.js";
+import { offerBunInstall } from "./create/install-bun.js";
 import {
   assertFolderIsFree,
   claimFolder,
@@ -221,7 +222,10 @@ async function runCreate(
   // check and left the empty folder behind. A starter and the Docker route need no local
   // programs here, so missingPrograms is empty for both and they are never gated.
   const missingLocalPrograms = missingPrograms(answers, (program) => findOnPath(program) !== null);
-  if (missingLocalPrograms.length > 0) {
+  if (
+    missingLocalPrograms.length > 0 &&
+    !(await offerBunInstall(missingLocalPrograms, interactive))
+  ) {
     throw new FliskError(
       `Cannot create ${answers.name} yet: ${missingLocalPrograms.join(", ")} ${missingLocalPrograms.length === 1 ? "is" : "are"} not installed. Nothing was written.`,
       [

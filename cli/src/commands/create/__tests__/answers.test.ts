@@ -18,7 +18,7 @@ import { collectAnswers, installHelp, isInteractive } from "../answers.js";
 describe("installHelp", () => {
   it("keeps the order of the missing list and drops programs it knows nothing about", () => {
     expect(installHelp(["bun", "made-up-tool", "go"])).toEqual([
-      "  Bun: curl -fsSL https://bun.sh/install | bash",
+      "  Bun: npm install -g --allow-scripts=bun bun (or: curl -fsSL https://bun.sh/install | bash)",
       "  Go: https://go.dev/dl",
     ]);
     expect(installHelp([])).toEqual([]);
