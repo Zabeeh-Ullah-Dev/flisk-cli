@@ -1,5 +1,5 @@
 # Deploys the hourly timer (workers/discord-bot-trigger) to Cloudflare after a merge, through the shared deploy workflow
-# of flisk-sh/.github. The timer starts the Discord badge bot, Cilytics and the build of badges.flisk.si. Until now somebody
+# of flisk-sh/.github. The timer starts the Discord badge bot, Cilytics, the build of badges.flisk.si and the video runs of videos.flisk.si. Until now somebody
 # had to run `npx wrangler@4 deploy` by hand. A deploy keeps the Worker's own secret, GITHUB_DISPATCH_TOKEN.
 #
 # The Worker has no public address, so the live check cannot look at it. `url` is one of the sites it builds, and a green

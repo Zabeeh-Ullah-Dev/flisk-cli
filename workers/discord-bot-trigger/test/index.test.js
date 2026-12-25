@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import worker, { startBadges, startBot, startCilytics } from "../src/index.js";
+import worker, { startBadges, startBot, startCilytics, startVideos } from "../src/index.js";
 
 const at = (hour) => Date.UTC(2026, 10, 9, hour, 17);
 
@@ -69,6 +69,24 @@ test("the badges build starts once every 6 hours, at UTC hours 0, 6, 12 and 18",
   assert.deepEqual(hours, [0, 6, 12, 18]);
 });
 
+test("the video run starts on its main branch, every 2 hours", async () => {
+  const hours = [];
+  for (let hour = 0; hour < 24; hour++) {
+    const { calls, fetchImpl } = recorder();
+    if (await startVideos(at(hour), "tok", fetchImpl)) {
+      hours.push(hour);
+      assert.match(calls[0].url, /repos\/flisk-sh\/videos\/actions\/workflows\/grow-documentaries\.yml\/dispatches$/);
+      assert.deepEqual(calls[0].body, { ref: "main" });
+    } else assert.equal(calls.length, 0);
+  }
+  assert.deepEqual(hours, [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22]);
+});
+
+test("a videos error fails its own promise with the status", async () => {
+  const { fetchImpl } = recorder(403, "no access");
+  await assert.rejects(startVideos(at(2), "tok", fetchImpl), /GitHub answered 403: no access/);
+});
+
 test("a badges error fails its own promise with the status", async () => {
   const { fetchImpl } = recorder(403, "no access");
   await assert.rejects(startBadges(at(6), "tok", fetchImpl), /GitHub answered 403: no access/);
@@ -79,7 +97,7 @@ test("a Cilytics error fails its own promise with the status", async () => {
   await assert.rejects(startCilytics("tok", fetchImpl), /GitHub answered 404: Not Found/);
 });
 
-for (const [hour, expected] of [[11, 1], [15, 2], [0, 3]]) {
+for (const [hour, expected] of [[11, 1], [15, 2], [0, 4]]) {
   test(`the scheduled handler waits for every start at hour ${hour}`, async () => {
     const waited = [];
     const urls = [];
@@ -91,7 +109,7 @@ for (const [hour, expected] of [[11, 1], [15, 2], [0, 3]]) {
         { GITHUB_DISPATCH_TOKEN: "tok" },
         { waitUntil: (promise) => waited.push(promise) },
       );
-      assert.equal(waited.length, 3);
+      assert.equal(waited.length, 4);
       await Promise.all(waited);
       assert.equal(urls.length, expected);
     } finally {
@@ -100,7 +118,7 @@ for (const [hour, expected] of [[11, 1], [15, 2], [0, 3]]) {
   });
 }
 
-test("a failing Cilytics start does not stop the bot or the badges build", async () => {
+test("a failing Cilytics start does not stop the other starts", async () => {
   const waited = [];
   const urls = [];
   const real = globalThis.fetch;
@@ -111,7 +129,7 @@ test("a failing Cilytics start does not stop the bot or the badges build", async
   try {
     worker.scheduled({ scheduledTime: at(15) }, { GITHUB_DISPATCH_TOKEN: "tok" }, { waitUntil: (p) => waited.push(p) });
     const results = await Promise.allSettled(waited);
-    assert.deepEqual(results.map((r) => r.status), ["fulfilled", "rejected", "fulfilled"]);
+    assert.deepEqual(results.map((r) => r.status), ["fulfilled", "rejected", "fulfilled", "fulfilled"]);
     assert.equal(urls.filter((u) => u.includes("discord-founding-role")).length, 1);
   } finally {
     globalThis.fetch = real;
