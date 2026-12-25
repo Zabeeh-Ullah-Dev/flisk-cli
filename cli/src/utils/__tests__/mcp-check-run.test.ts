@@ -142,6 +142,28 @@ describe("runChecks", () => {
     expect(report.failures).toBe(1);
   });
 
+  it("passes a call that returns an empty content list, and fails one with no content array", async () => {
+    const empty = await runChecks(
+      fake(
+        healthy({
+          "tools/call": ok({ content: [], structuredContent: { items: [] }, isError: false }),
+        }),
+      ),
+      TARGET,
+      { icon: false, call: true },
+    );
+    expect(byName(empty, "tools/call echo")?.didPass).toBe(true);
+
+    const missing = await runChecks(
+      fake(healthy({ "tools/call": ok({ isError: false }) })),
+      TARGET,
+      { icon: false, call: true },
+    );
+    const check = byName(missing, "tools/call echo");
+    expect(check?.didPass).toBe(false);
+    expect(check?.detail).toContain("no content array in the result");
+  });
+
   // A tool that takes a required address gets `https://example.com`; a server may still reject it.
   const SITE_TOOL = {
     name: "check_site",
