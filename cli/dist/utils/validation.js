@@ -108,8 +108,11 @@ export function isTiltIgnoredName(name) {
 function tiltIgnoredMessage(label, name) {
     return `${label} "${name}" is not valid: Tilt ignores any folder named ${name}, so its files would not trigger rebuilds. Pick another name.`;
 }
-function discoverySkippedMessage(name) {
-    return `Resource name "${name}" is not valid: flisk discovery skips any folder named ${name}, so \`flisk up\` would never start a resource there. Pick another name.`;
+function discoverySkippedMessage(label, name) {
+    const stranded = label === "Resource name"
+        ? "a resource there"
+        : "any resource under a stack folder with that name";
+    return `${label} "${name}" is not valid: flisk discovery skips any folder named ${name}, so \`flisk up\` would never start ${stranded}. Pick another name.`;
 }
 function invalidNameMessage(label, value) {
     const example = label === "Resource name" ? "my-service" : label === "Stack name" ? "my-stack" : "my-project";
@@ -147,7 +150,7 @@ export function validateResourceName(name) {
     }
     // Discovery skips these folders (SKIP_DIRECTORIES), so a resource folder with one of these names is written but never started.
     if (result.valid && includes(SKIP_DIRECTORIES, name)) {
-        return { valid: false, error: discoverySkippedMessage(name) };
+        return { valid: false, error: discoverySkippedMessage("Resource name", name) };
     }
     return result;
 }
@@ -163,6 +166,10 @@ export function validateStackName(name) {
     }
     if (result.valid && isTiltIgnoredName(name)) {
         return { valid: false, error: tiltIgnoredMessage("Stack name", name) };
+    }
+    // Discovery skips these folders (SKIP_DIRECTORIES), so a stack folder with one of these names strands its resources (#1009).
+    if (includes(SKIP_DIRECTORIES, name)) {
+        return { valid: false, error: discoverySkippedMessage("Stack name", name) };
     }
     // A linked worktree's database is `<project>_<stack>_<8-hex checkout id>`; a stack ending in 8 hex digits would make
     // that name ambiguous with another checkout's (#4698).
