@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import {
   compileLogGrep,
   DEFAULT_LOG_TAIL,
-  filterLogContent,
   filterLogLinesSince,
   isTiltConnectionFailure,
   isValidLogContext,
@@ -14,7 +13,14 @@ import {
   MAX_LOG_TAIL,
   parseTiltLogLines,
   parseTiltWebviewLogLines,
+  selectLogContent,
 } from "../tilt-logs.js";
+
+const filterLogContent = <T extends { resource: string | null; text: string }>(
+  lines: readonly T[],
+  pattern: RegExp,
+  context: number,
+) => selectLogContent(lines, pattern, { context, limit: 10_000, from: "end" }).lines;
 
 describe("log content filtering", () => {
   const record = (resource: string, text: string) => ({

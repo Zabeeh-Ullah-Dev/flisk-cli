@@ -487,7 +487,7 @@ Open the first ready frontend or the one you name. Use `--print` to print its UR
 ### `flisk logs`
 
 A bounded snapshot of recent logs. Use `flisk ui` or the Tilt UI for interactive logs.
-In scripts, pass the previous JSON response's `data.nextCursor` to `--after` to read new lines.
+In scripts, pass the previous JSON response's `data.nextCursor` to `--after` to read new lines. `--tail` is then the page size: you get the oldest unread lines first, so repeat until no lines come back.
 
 ```bash
 flisk logs

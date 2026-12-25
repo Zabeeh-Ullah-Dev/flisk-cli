@@ -35,7 +35,7 @@ function timeBase(time) {
  * the high part of its number and a hash of its content the low part, so the same line keeps its number when older
  * lines leave the tail. `nextCursor` stays put when nothing new arrived: `max(after, last number)`.
  */
-export function applyLogCursor(lines, after) {
+export function applyLogCursor(lines, after, limit) {
     let previous = 0;
     const sequenced = lines.map((line) => {
         const written = line.seq;
@@ -47,10 +47,20 @@ export function applyLogCursor(lines, after) {
         previous = seq;
         return { ...line, seq };
     });
-    const nextCursor = after === undefined ? previous : Math.max(after, previous);
     const oldest = sequenced.length > 0 ? Math.min(...sequenced.map((line) => line.seq)) : undefined;
+    const filtered = after === undefined ? sequenced : sequenced.filter((line) => line.seq > after);
+    // When paging forward with --after and a page limit, return the oldest unread lines first and
+    // advance nextCursor only to the last returned line so intermediate output is never skipped (#1316).
+    const pageLines = after !== undefined && limit !== undefined && limit > 0 && filtered.length > limit
+        ? filtered.slice(0, limit)
+        : filtered;
+    const nextCursor = after === undefined
+        ? previous
+        : pageLines.length > 0
+            ? (pageLines.at(-1)?.seq ?? after)
+            : Math.max(after, previous);
     return {
-        lines: after === undefined ? sequenced : sequenced.filter((line) => line.seq > after),
+        lines: pageLines,
         nextCursor,
         truncated: after !== undefined && oldest !== undefined && after < oldest,
     };

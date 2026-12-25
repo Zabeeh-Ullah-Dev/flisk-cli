@@ -190,23 +190,46 @@ export function isValidLogContext(value: string): boolean {
   return /^\d+$/.test(value) && Number.isSafeInteger(Number(value));
 }
 
+/** The lines to report for a content filter, and the first match a forward page had to leave out. */
+export interface LogContentSelection<T> {
+  lines: Array<T & { match: boolean }>;
+  /** True when more lines matched than `limit` allows. */
+  hasOmitted: boolean;
+}
+
 /**
- * Match redacted content within the selected window, retaining neighbors from the same service only.
- * Tilt can batch multiple physical lines in one message. Expand those only for content filtering,
- * preserving metadata and input order. Merge overlapping context ranges so no line appears twice.
+ * Keep up to `limit` matching lines with `context` neighbours of the same service around each. The limit counts matches and
+ * is applied before the context is added, so a selected match is never pushed out by its own context (#1315).
+ * `from: "end"` takes the newest matches. `from: "start"` takes the oldest and stops before the first match it leaves out,
+ * so a reader that continues after the last returned line meets that match next (#1316).
  */
-export function filterLogContent<T extends { resource: string | null; text: string }>(
+export function selectLogContent<T extends { resource: string | null; text: string }>(
   lines: readonly T[],
   pattern: RegExp,
-  context: number,
-): Array<T & { match: boolean }> {
-  const expanded = lines.flatMap((line) => {
-    const text = line.text.replace(/\r?\n$/, "");
-    return text.split(/\r?\n/).map((part) => ({ ...line, text: part }));
-  });
-  const matches = expanded.map((line) => pattern.test(line.text));
+  { context, limit, from }: { context: number; limit: number; from: "start" | "end" },
+): LogContentSelection<T> {
+  // One entry can hold several lines of text; `entry` remembers which, because a cursor cannot point inside an entry.
+  const expanded = lines.flatMap((line, entry) =>
+    line.text
+      .replace(/\r?\n$/, "")
+      .split(/\r?\n/)
+      .map((text) => ({ entry, line: { ...line, text } })),
+  );
+  const matches = expanded.map(({ line }) => pattern.test(line.text));
+  const matching = matches.flatMap((isMatch, index) => (isMatch ? [index] : []));
+  const entryAt = (index: number | undefined): number | undefined =>
+    index === undefined ? undefined : expanded[index]?.entry;
+  let count = Math.min(limit, matching.length);
+  if (from === "start") {
+    while (count < matching.length && entryAt(matching[count]) === entryAt(matching[count - 1])) {
+      count += 1;
+    }
+  }
+  const selected = new Set(from === "start" ? matching.slice(0, count) : matching.slice(-count));
+  const stopEntry = from === "start" ? entryAt(matching[count]) : undefined;
+
   const services = new Map<string | null, number[]>();
-  for (const [index, line] of expanded.entries()) {
+  for (const [index, { line }] of expanded.entries()) {
     const indices = services.get(line.resource) ?? [];
     indices.push(index);
     services.set(line.resource, indices);
@@ -215,7 +238,7 @@ export function filterLogContent<T extends { resource: string | null; text: stri
   for (const indices of services.values()) {
     let end = -1;
     for (const [position, index] of indices.entries()) {
-      if (!matches[index]) continue;
+      if (!selected.has(index)) continue;
       const start = Math.max(end + 1, position - context, 0);
       end = Math.min(position + context, indices.length - 1);
       for (let neighbor = start; neighbor <= end; neighbor++) {
@@ -223,9 +246,14 @@ export function filterLogContent<T extends { resource: string | null; text: stri
       }
     }
   }
-  return expanded.flatMap((line, index) =>
-    keep.has(index) ? [{ ...line, match: matches[index] as boolean }] : [],
-  );
+  return {
+    lines: expanded.flatMap(({ entry, line }, index) =>
+      keep.has(index) && (stopEntry === undefined || entry < stopEntry)
+        ? [{ ...line, match: matches[index] as boolean }]
+        : [],
+    ),
+    hasOmitted: count < matching.length,
+  };
 }
 
 /** True when `tilt logs` failed because no Tilt server answered, as opposed to rejecting its arguments. */

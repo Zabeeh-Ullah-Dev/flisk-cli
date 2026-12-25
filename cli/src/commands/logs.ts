@@ -10,7 +10,8 @@ import { STANDARD_PORTS } from "../utils/constants.js";
 import { getDeferredResourceNames } from "../utils/doctor-runtime.js";
 import { errorFactories, FliskError, runCommand, showErrorAndExit } from "../utils/errors.js";
 import { resolveRuntimeTiltPort } from "../utils/host-port-config.js";
-import { applyLogCursor, isOutOfRangeCursor, isValidCursor } from "../utils/log-cursors.js";
+import { isOutOfRangeCursor, isValidCursor } from "../utils/log-cursors.js";
+import { pageLogLines } from "../utils/log-page.js";
 import { createMachineEnvelope, toMachineError } from "../utils/machine-output.js";
 import { isValidNativeRun } from "../utils/native-log.js";
 import {
@@ -44,7 +45,6 @@ import { isTiltAvailable, runTilt } from "../utils/tilt.js";
 import {
   compileLogGrep,
   DEFAULT_LOG_TAIL,
-  filterLogContent,
   filterLogLinesSince,
   filterLogSource,
   isTiltConnectionFailure,
@@ -261,6 +261,12 @@ export const logsCommand = addProjectOption(attachNoPositionalHint(new Command("
     const tail = Number(options.tail);
     const after: number | undefined =
       options.after === undefined ? undefined : Number(options.after);
+    // --source, --grep and --after pick lines before --tail counts them, so they need the whole window. A plain read
+    // takes one extra line, which tells whether --tail left older ones out (#1315, #1316, #1317).
+    const readLimit =
+      source || options.grep !== undefined || after !== undefined
+        ? MAX_LOG_TAIL
+        : Math.min(tail + 1, MAX_LOG_TAIL);
     const services: string[] = parseServiceNames(options.service as string[] | undefined) ?? [];
 
     const reportAllHealthy = (stopped: string[] = []): void => {
@@ -455,7 +461,7 @@ export const logsCommand = addProjectOption(attachNoPositionalHint(new Command("
         // Lines were masked when written; masking again covers a log from before a secret was added, and the guard masks a
         // private key that spans lines.
         const read = readNativeLogLines(projectRoot, selected, {
-          tail: source ? MAX_LOG_TAIL : tail,
+          tail: readLimit,
           sinceMs,
           run: runSelector,
           ...(runSelector === "current" && Number.isFinite(startedAt)
@@ -463,12 +469,14 @@ export const logsCommand = addProjectOption(attachNoPositionalHint(new Command("
             : {}),
         });
         // Number before redaction: a secret added later must not move a line's seq.
-        const page = applyLogCursor(
-          (source ? filterLogSource(read, source) : read).slice(-tail),
+        const page = pageLogLines(source ? filterLogSource(read, source) : read, {
+          tail,
           after,
-        );
-        const redacted = redactLogLines(page.lines, secrets);
-        const lines = grep ? filterLogContent(redacted, grep, context) : redacted;
+          grep,
+          context,
+          redact: (window) => redactLogLines(window, secrets),
+        });
+        const lines = page.lines;
         const now = Date.now();
         const restarts =
           runSelector === "current"
@@ -659,12 +667,10 @@ export const logsCommand = addProjectOption(attachNoPositionalHint(new Command("
               )
             : parsed;
         const dated = filterLogLinesSince(scoped, sinceMilliseconds(options.since));
-        windowLines = redactLogLines(
-          (source ? filterLogSource(dated, source) : dated).slice(-tail),
-          secrets,
-        );
+        windowLines = redactLogLines(source ? filterLogSource(dated, source) : dated, secrets);
       } else {
-        const args = ["--port", activePortText, "--tail", String(source ? MAX_LOG_TAIL : tail)];
+        const fetchTail = structured ? readLimit : tail;
+        const args = ["--port", activePortText, "--tail", String(fetchTail)];
         if (structured) args.push("--json");
         // `--` so a service name that starts with "-" is never read as a Tilt flag.
         if (selectedServices.length > 0) args.push("--", ...selectedServices);
@@ -682,15 +688,11 @@ export const logsCommand = addProjectOption(attachNoPositionalHint(new Command("
           process.stdout.write(redactSecrets(result.stdout, secrets));
           return;
         }
-        const parsed = parseTiltLogLines(result.stdout, source ? MAX_LOG_TAIL : tail);
-        windowLines = redactLogLines(
-          (source ? filterLogSource(parsed, source) : parsed).slice(-tail),
-          secrets,
-        );
+        const parsed = parseTiltLogLines(result.stdout, fetchTail);
+        windowLines = redactLogLines(source ? filterLogSource(parsed, source) : parsed, secrets);
       }
-      const page = applyLogCursor(windowLines, after);
-      const redacted = page.lines;
-      const lines = grep ? filterLogContent(redacted, grep, context) : redacted;
+      const page = pageLogLines(windowLines, { tail, after, grep, context });
+      const lines = page.lines;
       if (!options.json) {
         const width = Math.max(0, ...lines.map((line) => line.resource?.length ?? 0));
         for (const line of lines) {

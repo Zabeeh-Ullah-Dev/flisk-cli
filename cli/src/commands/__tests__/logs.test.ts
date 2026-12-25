@@ -135,7 +135,7 @@ describe("flisk logs --json", () => {
       errors: [],
     });
     const args = tilt.runTilt.mock.calls[0]?.[1] as string[];
-    expect(args).toEqual(expect.arrayContaining(["--tail", "5", "--json"]));
+    expect(args).toEqual(expect.arrayContaining(["--tail", "6", "--json"]));
     expect(args).not.toContain("-f");
     expect(args).not.toContain("--follow");
   });
@@ -691,7 +691,7 @@ describe("flisk logs --source", () => {
 });
 
 describe("log content filtering", () => {
-  it("applies source and tail selection before matching and context", async () => {
+  it("selects the newest matches first, then adds their context", async () => {
     const now = new Date().toISOString();
     tilt.runTilt.mockResolvedValueOnce(
       webviewDump([
@@ -706,7 +706,7 @@ describe("log content filtering", () => {
       "--source",
       "runtime",
       "--tail",
-      "3",
+      "1",
       "--since",
       "5m",
       "--grep",
@@ -736,6 +736,23 @@ describe("log content filtering", () => {
     expect(tilt.runTilt).not.toHaveBeenCalled();
   });
 
+  it("finds matches older than --tail before slicing to --tail (#1315)", async () => {
+    tilt.runTilt.mockResolvedValueOnce(
+      ok(
+        [logLine("api booting"), logLine("line 1"), logLine("line 2"), logLine("line 3")].join(
+          "\n",
+        ),
+      ),
+    );
+    const { envelope, code } = await run("--grep", "api booting", "--tail", "1");
+    expect(code).toBeNull();
+    expect(envelope).toMatchObject({
+      data: {
+        lines: [{ text: "api booting", match: true }],
+      },
+    });
+  });
+
   it("keeps matching lines with surrounding context and marks JSON matches", async () => {
     tilt.runTilt.mockResolvedValueOnce(
       ok(
@@ -756,6 +773,34 @@ describe("log content filtering", () => {
       },
     });
   });
+
+  it("keeps the match itself when --tail and --context are combined (#1315)", async () => {
+    tilt.runTilt.mockResolvedValueOnce(
+      ok([logLine("before"), logLine("ERROR"), logLine("after")].join("\n")),
+    );
+    const { envelope } = await run("--grep", "ERROR", "--context", "1", "--tail", "1");
+    expect(envelope).toMatchObject({
+      data: { lines: [{ text: "before" }, { text: "ERROR", match: true }, { text: "after" }] },
+    });
+  });
+
+  it.each([
+    [2, false],
+    [3, true],
+  ])(
+    "with --tail 2 and %i buffered lines reports truncated %s (#1317)",
+    async (count, truncated) => {
+      // Like Tilt, answer with no more lines than --tail asks for.
+      tilt.runTilt.mockImplementationOnce(async (_command: string, args: string[]) => {
+        const asked = Number(args[args.indexOf("--tail") + 1]);
+        const all = Array.from({ length: count }, (_, index) => logLine(`line ${index}`));
+        return ok(all.slice(-asked).join("\n"));
+      });
+      const { envelope } = await run("--tail", "2");
+      expect((envelope.data as { lines: unknown[] }).lines).toHaveLength(2);
+      expect(envelope.data).toMatchObject({ truncated });
+    },
+  );
 
   it("returns an empty successful snapshot for no matches", async () => {
     tilt.runTilt.mockResolvedValueOnce(ok(logLine("ordinary output")));
