@@ -1,6 +1,6 @@
 // Written by scripts/agent-plugin.mjs. Claude Code PreToolUse hook: deny edits to the files Flisk generates.
 // They are rewritten on flisk up, so an edit there is lost. Tell the agent which source file to change instead.
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 
 /** The source to edit instead when rel (project-relative, "/" separated) is Flisk-generated, else null. */
@@ -26,6 +26,16 @@ export function generatedSource(rel) {
   return null;
 }
 
+/** p with its symlinks resolved. A file that does not exist yet resolves through its nearest existing folder. */
+function realPath(p) {
+  try {
+    return realpathSync(p);
+  } catch {
+    const parent = path.dirname(p);
+    return parent === p ? p : path.join(realPath(parent), path.basename(p));
+  }
+}
+
 function main() {
   let input = {};
   try {
@@ -36,7 +46,13 @@ function main() {
   const file = input.tool_input?.file_path ?? input.tool_input?.notebook_path;
   if (typeof file !== "string" || !file) return 0;
   const root = process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd();
-  const rel = path.relative(root, path.resolve(root, file)).split(path.sep).join("/");
+  const target = path.resolve(root, file);
+  // Claude Code can name the project /private/tmp/x and the file /tmp/x/... (a macOS symlink), so compare both spellings (#1214).
+  const spellings = [
+    [root, target],
+    [realPath(path.resolve(root)), realPath(target)],
+  ].map(([from, to]) => path.relative(from, to).split(path.sep).join("/"));
+  const rel = spellings.find((spelling) => generatedSource(spelling)) ?? spellings[0];
   const source = generatedSource(rel);
   if (!source) return 0;
   process.stderr.write(
