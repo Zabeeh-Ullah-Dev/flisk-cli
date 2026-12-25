@@ -284,6 +284,35 @@ describe("tool list", () => {
     expect(desc).not.toContain("the other resources are not touched");
   });
 
+  it("validates resource_restart waitSeconds before running", async () => {
+    const seen: string[][] = [];
+    const tools = createFliskTools(async (args) => {
+      seen.push(args);
+      return { exitCode: 0, stdout: '{"schemaVersion":1,"data":{},"errors":[]}', stderr: "" };
+    });
+    const restart = tools.find((t) => t.name === "resource_restart");
+    if (!restart) throw new Error("resource_restart tool not found");
+    expect(restart.inputSchema).toMatchObject({
+      properties: { waitSeconds: { type: "number", minimum: 0, maximum: 300 } },
+    });
+    for (const waitSeconds of [-5, "0", null, NaN, Infinity, -Infinity]) {
+      await expect(restart.handler({ resource: "api", waitSeconds })).rejects.toThrow(
+        "waitSeconds",
+      );
+    }
+    expect(seen).toEqual([]);
+    await restart.handler({ resource: "api" });
+    await restart.handler({ resource: "api", waitSeconds: 0 });
+    await restart.handler({ resource: "api", waitSeconds: 300 });
+    await restart.handler({ resource: "api", waitSeconds: 301 });
+    expect(seen.map((args) => args[args.length - 1])).toEqual([
+      "--wait=60",
+      "--wait=0",
+      "--wait=300",
+      "--wait=300",
+    ]);
+  });
+
   it("forwards rebuild to flisk restart --rebuild for resource_restart", async () => {
     const seen: string[][] = [];
     const tools = createFliskTools(async (args) => {

@@ -1,0 +1,1 @@
+- The MCP `resource_restart` tool rejects negative, non-finite, and non-number `waitSeconds` before restarting instead of silently defaulting or clamping them (#1371).
