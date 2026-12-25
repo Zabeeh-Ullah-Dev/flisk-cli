@@ -1,1 +1,0 @@
-- Generated Docker images install the package versions in your `bun.lock` (next to the service, or at the workspace root). Before, the build ignored it and took the newest version each range allows.

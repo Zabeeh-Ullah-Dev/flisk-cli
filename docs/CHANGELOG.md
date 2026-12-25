@@ -4,6 +4,13 @@ Notable changes to the `flisk` CLI. Versions match [npm](https://www.npmjs.com/p
 
 ## Unreleased
 
+## 1.4.93 (2026-12-25)
+
+- `flisk demo` runs without Docker on a Node.js that Prisma 7 does not support (older than 20.19), and says why. Before, installing its dependencies failed.
+- Generated Docker images install the package versions in your `bun.lock` (next to the service, or at the workspace root). Before, the build ignored it and took the newest version each range allows.
+- Generated Docker images run Bun 1.4.4 on Alpine 3.24 (before: Bun 1.3.11 on Alpine 3.22), so a `bun.lock` written by Bun 1.4 (`"lockfileVersion": 2`) now counts. The Dockerfile that `flisk resource` writes starts from `oven/bun:1.4`. `flisk up` pulls the prebuilt base images from `ghcr.io/flisk-sh/flisk-cli`; versions released before this keep using `ghcr.io/flisk-sh`.
+- The `langgraph`, `tool-loop` and `super-agent` starters come with a `package-lock.json`, so `npm install` gives every project the same package versions.
+
 ## 1.4.92 (2026-12-25)
 
 - `flisk upgrade` now safely quotes paths in manual recovery commands, including paths containing spaces or shell characters.

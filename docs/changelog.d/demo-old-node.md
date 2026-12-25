@@ -1,1 +1,0 @@
-- `flisk demo` runs without Docker on a Node.js that Prisma 7 does not support (older than 20.19), and says why. Before, installing its dependencies failed.
