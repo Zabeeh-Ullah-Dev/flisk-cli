@@ -172,8 +172,8 @@ describe("listProjectTemplates", () => {
 
   it("says which starters run locally and which need Docker", () => {
     expect(starterNeeds("swarm")).toBe("runs on this computer; no Docker, no database");
-    expect(starterNeeds("next-postgres")).toBe("Docker (its README says what else)");
-    expect(starterNeeds("unknown")).toBe("Docker (its README says what else)");
+    expect(starterNeeds("next-postgres")).toBe("Docker and Tilt (its README says what else)");
+    expect(starterNeeds("unknown")).toBe("Docker and Tilt (its README says what else)");
   });
 });
 

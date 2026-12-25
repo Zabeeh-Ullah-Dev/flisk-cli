@@ -15,7 +15,7 @@ flisk project saas             # account dashboard and checkout
 flisk project user-management  # sign-up, log-in and permissions
 flisk project ecommerce        # Vue storefront and a catalog API
 flisk project erp              # 100-service scale fixture
-flisk project next-postgres --path myapp   # Next.js website, Express API, Postgres and a migrator (needs Docker)
+flisk project next-postgres --path myapp   # Next.js website, Express API, Postgres and a migrator (needs Docker and Tilt)
 ```
 
 Scaffolding the same template again clears the old project's Docker volumes only when no other folder or running stack still uses that project name. A new folder generates a new `DB_PASSWORD` on `flisk up`, while Postgres keeps the password of the volume it was first started with, so keeping the old data would make the migrator fail. Volumes belonging to other projects, or to a project that is still in use, are left untouched.
@@ -36,7 +36,7 @@ The service counts below are the `service.json` files in each repository's `serv
 | `next-postgres` | written by the CLI (`cli/templates/next-postgres/`), no repository | `app` | 4 | A Next.js page with a working add, tick and delete list, an Express API and Postgres, with an `api-migrator` that creates and seeds the `items` table |
 | `erp` | [flisk-erp-system](https://github.com/flisk-sh/flisk-erp-system) | 7 domains | 107 | A scale fixture: 100 small backends that answer `/health`, plus one app per domain |
 
-`flisk create myapp --starter next-postgres` writes the same project (and `flisk project next-postgres --path myapp` does too); then `cd myapp && flisk up`. It needs Docker, because of Postgres.
+`flisk create myapp --starter next-postgres` writes the same project (and `flisk project next-postgres --path myapp` does too); then `cd myapp && flisk up`. It needs Docker and Tilt, because of Postgres.
 
 `flisk project example` copies the example bundled with the CLI. The [flisk-example](https://github.com/flisk-sh/flisk-example) repository on GitHub is a different, older layout (`identity` and `appointment` stacks, 4 services).
 

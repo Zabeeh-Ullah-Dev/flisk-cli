@@ -1216,7 +1216,8 @@ describe("nextSteps", () => {
     ]);
     expect(nextSteps("/x", { name: "a", runtime: "docker", extras: [], starter: "demo" })).toEqual([
       "cd a",
-      "flisk up        # starts it (Docker must be running)",
+      "flisk up        # starts it (needs Docker running and Tilt installed)",
+      "Then open the address `flisk up` prints.",
       "Its README says what else it needs.",
     ]);
     expect(
@@ -1228,20 +1229,27 @@ describe("nextSteps", () => {
 });
 
 describe("nextSteps for a Docker starter with services/<group>/<name>", () => {
-  it("finds the nested port and names the start command, Docker and the URL", () => {
+  it("names the start command, what it needs and the address the gateway serves", () => {
     const dir = mkdtempSync(join(tmpdir(), "flisk-create-nested-"));
     try {
-      mkdirSync(join(dir, "services", "app", "web"), { recursive: true });
+      const service = (name: string, config: Record<string, unknown>) => {
+        const folder = join(dir, "services", "app", name);
+        mkdirSync(folder, { recursive: true });
+        writeFileSync(join(folder, "service.json"), JSON.stringify({ appName: name, ...config }));
+      };
+      // The API comes first by name, and its port was once printed as the website's.
+      service("api", { appType: "backend", port: 4000 });
+      service("web", { appType: "frontend", framework: "next", port: 3000 });
+      mkdirSync(join(dir, ".flisk"));
       writeFileSync(
-        join(dir, "services", "app", "web", "service.json"),
-        JSON.stringify({ port: 4200 }),
+        join(dir, ".flisk", "project.json"),
+        JSON.stringify({ project: { name: "m" }, discovery: { paths: ["services/*/*"] } }),
       );
-      expect(firstPort(dir)).toBe(4200);
       expect(nextSteps(dir, { name: "m", runtime: "docker", extras: [], starter: "demo" })).toEqual(
         [
           "cd m",
-          "flisk up        # starts it (Docker must be running)",
-          "Then open http://localhost:4200 in your browser.",
+          "flisk up        # starts it (needs Docker running and Tilt installed)",
+          "Then open http://app.m.localhost/web in your browser (`flisk up` adds the port if 80 is taken).",
           "Its README says what else it needs.",
         ],
       );
@@ -1280,15 +1288,15 @@ describe("regressions from the first hand test", () => {
     const run = createDemoStarter();
     expect(run.status, run.stdout + run.stderr).toBe(0);
     expect(existsSync(join(dirOf(), "bots", "README.md"))).toBe(true);
-    expect(run.stdout).not.toMatch(/Tilt|init-networks/);
+    expect(run.stdout).not.toMatch(/Running tilt|Tilt started|init-networks/);
     expect(run.stdout).toContain("flisk up");
-    expect(run.stdout).toContain("Docker must be running");
+    expect(run.stdout).toContain("needs Docker running and Tilt installed");
   }, 240_000);
 
   it("a starter is not started even when --start asks for it", () => {
     const run = createDemoStarter(["--start"]);
     expect(run.status, run.stdout + run.stderr).toBe(0);
-    expect(run.stdout).not.toMatch(/Tilt|init-networks/);
+    expect(run.stdout).not.toMatch(/Running tilt|Tilt started|init-networks/);
     expect(run.stdout).toContain("flisk up");
     expect(run.stdout).not.toContain("Install dependencies and start it now?");
     expect(existsSync(join(dirOf(), "bots", "README.md"))).toBe(true);

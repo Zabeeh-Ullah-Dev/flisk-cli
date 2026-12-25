@@ -41,7 +41,7 @@ export function starterNeeds(key: string): string {
   const template = PROJECT_TEMPLATES[key];
   return template && runsLocally(template)
     ? "runs on this computer; no Docker, no database"
-    : "Docker (its README says what else)";
+    : "Docker and Tilt (its README says what else)";
 }
 
 /** Public starter repositories plus the bundled default product example. */
@@ -118,7 +118,7 @@ export const PROJECT_TEMPLATES: Record<string, ProjectTemplate> = {
     repo: "https://github.com/flisk-sh/flisk-cli.git",
     composed: "next-postgres",
     description:
-      "Next.js + Postgres app: a website with a working add, tick and delete list, an API and a migrator (needs Docker)",
+      "Next.js + Postgres app: a website with a working add, tick and delete list, an API and a migrator (needs Docker and Tilt)",
   },
   launch: {
     repo: "https://github.com/flisk-sh/flisk-template-launch.git",

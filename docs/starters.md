@@ -22,7 +22,7 @@ The table below is checked by `cli/src/utils/__tests__/starter-docs.test.ts`. Ke
 | `super-agent` | AI researcher: plans a task, looks things up, writes and checks the result (uses Claude when you add an Anthropic key) | No | `flisk project super-agent` |
 | `langgraph` | Step-by-step AI writer: plans, researches, writes and checks, and picks up where it stopped | No | `flisk project langgraph` |
 | `tool-loop` | Simple AI helper: an assistant that uses tools, with a practice model so it works offline | No | `flisk project tool-loop` |
-| `next-postgres` | Next.js + Postgres app: a website with a working add, tick and delete list, an API and a migrator (needs Docker) | Yes | `flisk project next-postgres` |
+| `next-postgres` | Next.js + Postgres app: a website with a working add, tick and delete list, an API and a migrator (needs Docker and Tilt) | Yes | `flisk project next-postgres` |
 | `launch` | Launch page: a ready-to-publish website with a search-friendly page, icons and a small data feed | Yes | `flisk project launch` |
 | `portal` | Developer portal: sign in with GitHub, hand out access keys and see who uses what | Yes | `flisk project portal` |
 | `fullstack` | Full app to build on: a website, the part behind it, background jobs and a database | Yes | `flisk project fullstack` |

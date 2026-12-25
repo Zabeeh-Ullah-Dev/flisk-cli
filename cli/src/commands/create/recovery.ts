@@ -18,6 +18,8 @@ import {
   starterInfo,
 } from "../../utils/create-plan.js";
 import { writeJsonFile } from "../../utils/file-helpers.js";
+import { resolveServiceUrl } from "../../utils/service-urls.js";
+import { discoverResourcesFromRoot } from "../../utils/services.js";
 import { JS_PACKAGE_MANAGERS } from "../../utils/which.js";
 
 /** A service `flisk resource --local` wrote: where it lives, how to install it, and how it starts. */
@@ -157,6 +159,21 @@ function subdirs(dir: string): string[] {
   }
 }
 
+/**
+ * The address of a container starter's first website. Its containers publish no port of their own: the gateway serves them, so
+ * this is the same address `flisk up` prints. Undefined when the starter has no website, or its files cannot be read.
+ */
+function gatewayWebAddress(projectDir: string): string | undefined {
+  try {
+    const web = discoverResourcesFromRoot(projectDir).find(
+      ({ config }) => config?.appType === "frontend",
+    );
+    return web && resolveServiceUrl(web, undefined, undefined, projectDir);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Where to look once it runs: the website's page, or the API's health check when there is no website. */
 export function whereToOpen(services: GeneratedService[]): string | undefined {
   const web = services.find((service) => service.dir === LOCAL_FRONTEND_DIR && service.port);
@@ -173,14 +190,19 @@ export function nextSteps(
   services: GeneratedService[] = generatedServices(projectDir, answers),
 ): string[] {
   if (answers.starter) {
-    const port = firstPort(projectDir);
     const docker = !starterInfo(answers.starter).local;
+    const port = docker ? undefined : firstPort(projectDir);
+    const address = docker ? gatewayWebAddress(projectDir) : undefined;
     return [
       `cd ${answers.name}`,
       docker
-        ? "flisk up        # starts it (Docker must be running)"
+        ? "flisk up        # starts it (needs Docker running and Tilt installed)"
         : "flisk up        # starts it",
       ...(port ? [`Then open http://localhost:${port} in your browser.`] : []),
+      ...(docker && !address ? ["Then open the address `flisk up` prints."] : []),
+      ...(address
+        ? [`Then open ${address} in your browser (\`flisk up\` adds the port if 80 is taken).`]
+        : []),
       ...(docker ? ["Its README says what else it needs."] : []),
     ];
   }

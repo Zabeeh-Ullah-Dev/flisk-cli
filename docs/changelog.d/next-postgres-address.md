@@ -1,0 +1,1 @@
+- `flisk create --starter` prints the web address that `flisk up` really serves for starters that run in containers, such as `next-postgres` (before, it printed the port of the API), and says that they need Tilt as well as Docker.

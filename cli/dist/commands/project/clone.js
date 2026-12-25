@@ -276,12 +276,12 @@ export async function cloneProjectTemplate(templateName, targetDir, runtimeNextS
         showDetail("\nNext steps:", 0);
         printCdStep();
         if (masterFilesGenerated) {
-            showDetail("2. flisk up       # Postgres, the migrator, the API and the website (needs Docker)");
+            showDetail("2. flisk up       # Postgres, the migrator, the API and the website (needs Docker and Tilt)");
             showDetail("3. cat README.md  # what each part does");
         }
         else {
             showDetail("2. flisk config regenerate  # create the generated files");
-            showDetail("3. flisk up                 # Postgres, the migrator, the API and the website (needs Docker)");
+            showDetail("3. flisk up                 # Postgres, the migrator, the API and the website (needs Docker and Tilt)");
             showDetail("4. cat README.md            # what each part does");
         }
         return destination;

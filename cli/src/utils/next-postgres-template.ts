@@ -81,7 +81,7 @@ const REMOVED_FILES = [`${APP}/web/src/app/health-card.tsx`];
 
 const README = (name: string) => `# ${name}
 
-A Next.js website, an Express API and a Postgres database, started with one command. Docker is needed (for Postgres).
+A Next.js website, an Express API and a Postgres database, started with one command. It needs Docker and Tilt; \`flisk doctor\` checks both.
 
 \`\`\`bash
 flisk up
