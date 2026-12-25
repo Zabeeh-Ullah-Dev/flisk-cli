@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import chalk from "chalk";
 import {
+  describeKeptRuntimeAsset,
   generateMasterConfigs,
   planProjectRuntimeAssets,
   type RuntimeAssetChange,
@@ -50,16 +51,18 @@ function printRuntimeAssetDryRun(runtimeAssets: readonly RuntimeAssetChange[]): 
     } else if (asset.status === "updated") {
       hasChanges = true;
       console.log(chalk.yellow(`  📝 ${asset.file}`));
-      console.log(chalk.gray("     Status: UPDATED"));
+      console.log(
+        chalk.gray(
+          asset.replacesCommittedCopy
+            ? "     Status: UPDATED (committed, but an unedited copy from another Flisk version)"
+            : "     Status: UPDATED",
+        ),
+      );
       console.log(chalk.gray(`     ${formatLineDiffLabel(asset.lineDiff)}`));
       console.log("");
     } else if (asset.status === "kept") {
       hasKept = true;
-      console.log(
-        chalk.yellow(
-          `  kept ${asset.file} (differs from the engine copy; use --force to update)\n`,
-        ),
-      );
+      console.log(chalk.yellow(`  ${describeKeptRuntimeAsset(asset.file)}\n`));
     }
   }
   return { hasChanges, hasKept };

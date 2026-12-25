@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import chalk from "chalk";
-import { generateMasterConfigs, planProjectRuntimeAssets, readProjectConfig, staleServiceOutputs, TemplateEngine, } from "../../generator/template-engine.js";
+import { describeKeptRuntimeAsset, generateMasterConfigs, planProjectRuntimeAssets, readProjectConfig, staleServiceOutputs, TemplateEngine, } from "../../generator/template-engine.js";
 import { isMasterConfigFileName } from "../../types/index.js";
 import { handleDryRun } from "../../utils/command-helpers.js";
 import { MASTER_CONFIG_FILES, PACKAGE_JSON, RESOURCE_DEFAULTS_FILE, TECH_STACK_FILE, TILTIGNORE_FILE, } from "../../utils/constants.js";
@@ -35,13 +35,15 @@ function printRuntimeAssetDryRun(runtimeAssets) {
         else if (asset.status === "updated") {
             hasChanges = true;
             console.log(chalk.yellow(`  📝 ${asset.file}`));
-            console.log(chalk.gray("     Status: UPDATED"));
+            console.log(chalk.gray(asset.replacesCommittedCopy
+                ? "     Status: UPDATED (committed, but an unedited copy from another Flisk version)"
+                : "     Status: UPDATED"));
             console.log(chalk.gray(`     ${formatLineDiffLabel(asset.lineDiff)}`));
             console.log("");
         }
         else if (asset.status === "kept") {
             hasKept = true;
-            console.log(chalk.yellow(`  kept ${asset.file} (differs from the engine copy; use --force to update)\n`));
+            console.log(chalk.yellow(`  ${describeKeptRuntimeAsset(asset.file)}\n`));
         }
     }
     return { hasChanges, hasKept };

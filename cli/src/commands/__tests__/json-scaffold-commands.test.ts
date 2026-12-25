@@ -346,7 +346,7 @@ describe("flisk config --json", () => {
     const dryText = runFlisk(["config", "regenerate", "--dry-run"], { cwd: root });
     expect(dryText.status).toBe(0);
     expect(dryText.stdout).toContain(
-      "kept shared-platform-engineering/docker-templates/install-deps.sh (differs from the engine copy; use --force to update)",
+      "kept shared-platform-engineering/docker-templates/install-deps.sh: it is committed and was edited",
     );
     expect(readFileSync(installDeps, "utf-8")).toBe(olderScript);
 
@@ -362,8 +362,8 @@ describe("flisk config --json", () => {
     // Real regenerate without --force leaves the tracked file untouched and reports it as kept.
     const regen = runFlisk(["config", "regenerate"], { cwd: root });
     expect(regen.status).toBe(0);
-    expect(regen.stdout).toContain(
-      "kept shared-platform-engineering/docker-templates/install-deps.sh (differs from the engine copy; use --force to update)",
+    expect(regen.stderr).toContain(
+      "kept shared-platform-engineering/docker-templates/install-deps.sh: it is committed and was edited",
     );
     expect(regen.stdout).not.toContain(
       "Copied: shared-platform-engineering/docker-templates → project root",

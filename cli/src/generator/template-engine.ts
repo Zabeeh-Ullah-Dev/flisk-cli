@@ -53,6 +53,7 @@ import { isStackFeatureEnabledInStacks } from "../utils/stack-features.js";
 import { hasSablierLicense, hasVerdaccioLicense } from "./extension-fetch.js";
 import { compileTemplate, type TemplateHelpers } from "./mini-template.js";
 import { isTiltfileOrchestration, readProjectConfig } from "./project-config.js";
+import { isShippedRuntimeAsset } from "./shipped-runtime-assets.js";
 
 // Project-config reading lives in ./project-config.ts (a leaf module, so the
 // runtime commands that only need it do not pull in the whole generator).
@@ -911,13 +912,21 @@ function logRuntimeAssetChanges(changes: readonly RuntimeAssetChange[]): void {
     for (const change of dirChanges) {
       if (change.status === "new") {
         console.log(`✓ Created: ${change.file}`);
-      } else if (change.status === "updated") {
+      } else if (change.status === "updated" && !change.replacesCommittedCopy) {
         console.log(`✓ Updated: ${change.file}`);
       } else if (change.status === "kept") {
-        console.log(`  kept ${change.file} (differs from the engine copy; use --force to update)`);
+        console.warn(`⚠️  ${describeKeptRuntimeAsset(change.file)}`);
       }
     }
   }
+}
+
+/** Says why a committed script that differs from Flisk's own was left alone, and how to replace it. */
+export function describeKeptRuntimeAsset(file: string): string {
+  return (
+    `kept ${file}: it is committed and was edited, so Flisk does not change it. An outdated copy can break image builds. ` +
+    "To replace it with Flisk's current one, run `flisk config regenerate --force`, then add your edits again."
+  );
 }
 
 export type RuntimeAssetStatus = "new" | "updated" | "kept" | "unchanged";
@@ -927,6 +936,8 @@ export interface RuntimeAssetChange {
   file: string;
   status: RuntimeAssetStatus;
   lineDiff: number;
+  /** Set on an `updated` git-tracked file that nobody edited: it is a version an earlier Flisk release shipped. */
+  replacesCommittedCopy?: true;
 }
 
 export interface ProjectRuntimeAssetsResult {
@@ -962,7 +973,7 @@ function inspectProjectRuntimeAssets(
   projectRoot: string,
   sourceRoot: string,
   options: { force?: boolean } = {},
-): { changes: RuntimeAssetChange[]; tracked: Set<string> | null } {
+): RuntimeAssetChange[] {
   const assetDirs = PROJECT_RUNTIME_ASSET_DIRS.map((parts) => parts.join("/"));
   const tracked = isInsideGitWorkTree(projectRoot)
     ? listTrackedFiles(projectRoot, assetDirs)
@@ -995,15 +1006,17 @@ function inspectProjectRuntimeAssets(
         expected.toString("utf-8").split("\n").length -
         current.toString("utf-8").split("\n").length;
       const isTracked = tracked === null || tracked.has(file);
-      changes.push({
-        file,
-        status: isTracked && !options.force ? "kept" : "updated",
-        lineDiff,
-      });
+      if (!isTracked || options.force) {
+        changes.push({ file, status: "updated", lineDiff });
+      } else if (isShippedRuntimeAsset(relFile, current)) {
+        changes.push({ file, status: "updated", lineDiff, replacesCommittedCopy: true });
+      } else {
+        changes.push({ file, status: "kept", lineDiff });
+      }
     }
   }
 
-  return { changes, tracked };
+  return changes;
 }
 
 /**
@@ -1016,12 +1029,13 @@ export function planProjectRuntimeAssets(
 ): RuntimeAssetChange[] {
   const sourceRoot = findCliAssetRoot();
   if (!sourceRoot) return [];
-  return inspectProjectRuntimeAssets(projectRoot, sourceRoot, options).changes;
+  return inspectProjectRuntimeAssets(projectRoot, sourceRoot, options);
 }
 
 /**
  * Syncs project runtime assets from the CLI package into the project root. Git-tracked files whose
- * contents differ from the engine copy are preserved unless `force` is true (#354).
+ * contents differ from the engine copy are preserved unless `force` is true (#354) or they are an unedited copy from
+ * another Flisk release. Those are updated, because an outdated script can stop working with the current images.
  */
 export function syncProjectRuntimeAssets(
   projectRoot: string,
@@ -1038,7 +1052,7 @@ export function syncProjectRuntimeAssets(
     return { copiedDirs, changes: [] };
   }
 
-  const { changes, tracked } = inspectProjectRuntimeAssets(projectRoot, sourceRoot, options);
+  const changes = inspectProjectRuntimeAssets(projectRoot, sourceRoot, options);
 
   for (const parts of PROJECT_RUNTIME_ASSET_DIRS) {
     const dirRel = parts.join("/");
@@ -1063,19 +1077,19 @@ export function syncProjectRuntimeAssets(
       const sourceRelPaths = new Set(
         dirChanges.map((change) => change.file.slice(dirPrefix.length)),
       );
-      const extraTrackedRelPaths =
-        tracked === null
-          ? []
-          : [...tracked]
-              .filter((entry) => entry.startsWith(dirPrefix))
-              .map((entry) => entry.slice(dirPrefix.length))
-              .filter((rel) => !sourceRelPaths.has(rel));
-      const preserveRelPaths = [...keptRelPaths, ...extraTrackedRelPaths];
-
       replaceDirectoryAtomicSync(target, (stageDir) => {
         fs.cpSync(source, stageDir, { recursive: true });
         normalizeCopiedShellScripts(stageDir);
-        for (const rel of preserveRelPaths) {
+        // The whole directory is swapped, so carry over every file that is the team's own, committed or not.
+        if (fs.existsSync(target)) {
+          fs.cpSync(target, stageDir, {
+            recursive: true,
+            verbatimSymlinks: true,
+            filter: (from) =>
+              !sourceRelPaths.has(path.relative(target, from).split(path.sep).join("/")),
+          });
+        }
+        for (const rel of keptRelPaths) {
           const existingFile = path.join(target, rel);
           if (!fs.existsSync(existingFile)) continue;
           const stagedFile = path.join(stageDir, rel);
@@ -1085,6 +1099,14 @@ export function syncProjectRuntimeAssets(
       });
     }
     copiedDirs.push(dirRel);
+  }
+
+  // Changing a committed file is never silent, not even for a `quiet` caller. On stderr, so `--json` output stays valid.
+  for (const change of changes) {
+    if (!change.replacesCommittedCopy) continue;
+    console.warn(
+      `✓ Updated: ${change.file} (an unedited copy from another Flisk version). Commit this change.`,
+    );
   }
 
   for (const file of REQUIRED_DOCKER_TEMPLATE_FILES) {

@@ -167,6 +167,7 @@ describe("regenerate and an edited root .tiltignore", () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation((msg: unknown) => {
       logs.push(String(msg));
     });
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       await withEnv(async () => {
         const templatesDir = path.join(
@@ -198,9 +199,11 @@ describe("regenerate and an edited root .tiltignore", () => {
         expect(fs.existsSync(path.join(templatesDir, "bun-hoisted-symlink-fix.sh"))).toBe(true);
 
         const output = logs.join("\n");
-        expect(output).toContain(
-          "kept shared-platform-engineering/docker-templates/install-deps.sh (differs from the engine copy; use --force to update)",
+        const warnings = warnSpy.mock.calls.map(String).join("\n");
+        expect(warnings).toContain(
+          "kept shared-platform-engineering/docker-templates/install-deps.sh: it is committed and was edited",
         );
+        expect(warnings).toContain("flisk config regenerate --force");
         expect(output).toContain(
           "✓ Updated: shared-platform-engineering/docker-templates/prisma-normalize-client.sh",
         );
@@ -221,6 +224,7 @@ describe("regenerate and an edited root .tiltignore", () => {
       });
     } finally {
       logSpy.mockRestore();
+      warnSpy.mockRestore();
       fs.rmSync(projectRoot, { recursive: true, force: true });
     }
   }, 15000);
