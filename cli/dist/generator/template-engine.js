@@ -24,7 +24,7 @@ import { isStackFeatureEnabledInStacks } from "../utils/stack-features.js";
 import { hasSablierLicense, hasVerdaccioLicense } from "./extension-fetch.js";
 import { compileTemplate } from "./mini-template.js";
 import { isTiltfileOrchestration, readProjectConfig } from "./project-config.js";
-import { isShippedRuntimeAsset } from "./shipped-runtime-assets.js";
+import { isGuardedInstallDeps, isShippedRuntimeAsset, withIgnoreScripts, } from "./shipped-runtime-assets.js";
 // Project-config reading lives in ./project-config.ts (a leaf module, so the
 // runtime commands that only need it do not pull in the whole generator).
 // Re-exported here so existing importers keep working.
@@ -785,25 +785,29 @@ function inspectProjectRuntimeAssets(projectRoot, sourceRoot, options = {}) {
         const targetDir = path.join(projectRoot, ...parts);
         for (const relFile of listRelativeFiles(source)) {
             const file = `${dirRel}/${relFile}`;
-            const expected = normalizeShellScriptBytes(fs.readFileSync(path.join(source, relFile)), relFile);
+            const shipped = normalizeShellScriptBytes(fs.readFileSync(path.join(source, relFile)), relFile);
             const targetFile = path.join(targetDir, relFile);
             if (!fs.existsSync(targetFile)) {
                 changes.push({ file, status: "new", lineDiff: 0 });
                 continue;
             }
             const current = fs.readFileSync(targetFile);
+            const guard = !options.force && isGuardedInstallDeps(relFile, current)
+                ? { keepsIgnoreScripts: true }
+                : {};
+            const expected = guard.keepsIgnoreScripts ? withIgnoreScripts(shipped) : shipped;
             if (current.equals(expected)) {
-                changes.push({ file, status: "unchanged", lineDiff: 0 });
+                changes.push({ file, status: "unchanged", lineDiff: 0, ...guard });
                 continue;
             }
             const lineDiff = expected.toString("utf-8").split("\n").length -
                 current.toString("utf-8").split("\n").length;
             const isTracked = tracked === null || tracked.has(file);
             if (!isTracked || options.force) {
-                changes.push({ file, status: "updated", lineDiff });
+                changes.push({ file, status: "updated", lineDiff, ...guard });
             }
-            else if (isShippedRuntimeAsset(relFile, current)) {
-                changes.push({ file, status: "updated", lineDiff, replacesCommittedCopy: true });
+            else if (guard.keepsIgnoreScripts || isShippedRuntimeAsset(relFile, current)) {
+                changes.push({ file, status: "updated", lineDiff, replacesCommittedCopy: true, ...guard });
             }
             else {
                 changes.push({ file, status: "kept", lineDiff });
@@ -854,6 +858,12 @@ export function syncProjectRuntimeAssets(projectRoot, options = {}) {
             replaceDirectoryAtomicSync(target, (stageDir) => {
                 fs.cpSync(source, stageDir, { recursive: true });
                 normalizeCopiedShellScripts(stageDir);
+                for (const change of dirChanges) {
+                    if (!change.keepsIgnoreScripts)
+                        continue;
+                    const stagedFile = path.join(stageDir, change.file.slice(dirPrefix.length));
+                    fs.writeFileSync(stagedFile, withIgnoreScripts(fs.readFileSync(stagedFile)));
+                }
                 // The whole directory is swapped, so carry over every file that is the team's own, committed or not.
                 if (fs.existsSync(target)) {
                     fs.cpSync(target, stageDir, {
@@ -878,7 +888,9 @@ export function syncProjectRuntimeAssets(projectRoot, options = {}) {
     for (const change of changes) {
         if (!change.replacesCommittedCopy)
             continue;
-        console.warn(`✓ Updated: ${change.file} (an unedited copy from another Flisk version). Commit this change.`);
+        console.warn(change.keepsIgnoreScripts
+            ? `✓ Updated: ${change.file} (a copy from an older Flisk starter; it keeps --ignore-scripts). Commit this change.`
+            : `✓ Updated: ${change.file} (an unedited copy from another Flisk version). Commit this change.`);
     }
     for (const file of REQUIRED_DOCKER_TEMPLATE_FILES) {
         const filePath = path.join(projectRoot, "shared-platform-engineering", "docker-templates", file);

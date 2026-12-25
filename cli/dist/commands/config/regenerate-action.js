@@ -36,7 +36,9 @@ function printRuntimeAssetDryRun(runtimeAssets) {
             hasChanges = true;
             console.log(chalk.yellow(`  📝 ${asset.file}`));
             console.log(chalk.gray(asset.replacesCommittedCopy
-                ? "     Status: UPDATED (committed, but an unedited copy from another Flisk version)"
+                ? asset.keepsIgnoreScripts
+                    ? "     Status: UPDATED (a copy from an older Flisk starter; it keeps --ignore-scripts)"
+                    : "     Status: UPDATED (committed, but an unedited copy from another Flisk version)"
                 : "     Status: UPDATED"));
             console.log(chalk.gray(`     ${formatLineDiffLabel(asset.lineDiff)}`));
             console.log("");

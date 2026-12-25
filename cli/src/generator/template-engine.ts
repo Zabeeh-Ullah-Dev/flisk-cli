@@ -53,7 +53,11 @@ import { isStackFeatureEnabledInStacks } from "../utils/stack-features.js";
 import { hasSablierLicense, hasVerdaccioLicense } from "./extension-fetch.js";
 import { compileTemplate, type TemplateHelpers } from "./mini-template.js";
 import { isTiltfileOrchestration, readProjectConfig } from "./project-config.js";
-import { isShippedRuntimeAsset } from "./shipped-runtime-assets.js";
+import {
+  isGuardedInstallDeps,
+  isShippedRuntimeAsset,
+  withIgnoreScripts,
+} from "./shipped-runtime-assets.js";
 
 // Project-config reading lives in ./project-config.ts (a leaf module, so the
 // runtime commands that only need it do not pull in the whole generator).
@@ -938,6 +942,8 @@ export interface RuntimeAssetChange {
   lineDiff: number;
   /** Set on an `updated` git-tracked file that nobody edited: it is a version an earlier Flisk release shipped. */
   replacesCommittedCopy?: true;
+  /** Set when the project's `install-deps.sh` runs `bun install --ignore-scripts`, which an update leaves in place. */
+  keepsIgnoreScripts?: true;
 }
 
 export interface ProjectRuntimeAssetsResult {
@@ -988,7 +994,7 @@ function inspectProjectRuntimeAssets(
 
     for (const relFile of listRelativeFiles(source)) {
       const file = `${dirRel}/${relFile}`;
-      const expected = normalizeShellScriptBytes(
+      const shipped = normalizeShellScriptBytes(
         fs.readFileSync(path.join(source, relFile)),
         relFile,
       );
@@ -998,8 +1004,13 @@ function inspectProjectRuntimeAssets(
         continue;
       }
       const current = fs.readFileSync(targetFile);
+      const guard: Pick<RuntimeAssetChange, "keepsIgnoreScripts"> =
+        !options.force && isGuardedInstallDeps(relFile, current)
+          ? { keepsIgnoreScripts: true }
+          : {};
+      const expected = guard.keepsIgnoreScripts ? withIgnoreScripts(shipped) : shipped;
       if (current.equals(expected)) {
-        changes.push({ file, status: "unchanged", lineDiff: 0 });
+        changes.push({ file, status: "unchanged", lineDiff: 0, ...guard });
         continue;
       }
       const lineDiff =
@@ -1007,9 +1018,9 @@ function inspectProjectRuntimeAssets(
         current.toString("utf-8").split("\n").length;
       const isTracked = tracked === null || tracked.has(file);
       if (!isTracked || options.force) {
-        changes.push({ file, status: "updated", lineDiff });
-      } else if (isShippedRuntimeAsset(relFile, current)) {
-        changes.push({ file, status: "updated", lineDiff, replacesCommittedCopy: true });
+        changes.push({ file, status: "updated", lineDiff, ...guard });
+      } else if (guard.keepsIgnoreScripts || isShippedRuntimeAsset(relFile, current)) {
+        changes.push({ file, status: "updated", lineDiff, replacesCommittedCopy: true, ...guard });
       } else {
         changes.push({ file, status: "kept", lineDiff });
       }
@@ -1080,6 +1091,11 @@ export function syncProjectRuntimeAssets(
       replaceDirectoryAtomicSync(target, (stageDir) => {
         fs.cpSync(source, stageDir, { recursive: true });
         normalizeCopiedShellScripts(stageDir);
+        for (const change of dirChanges) {
+          if (!change.keepsIgnoreScripts) continue;
+          const stagedFile = path.join(stageDir, change.file.slice(dirPrefix.length));
+          fs.writeFileSync(stagedFile, withIgnoreScripts(fs.readFileSync(stagedFile)));
+        }
         // The whole directory is swapped, so carry over every file that is the team's own, committed or not.
         if (fs.existsSync(target)) {
           fs.cpSync(target, stageDir, {
@@ -1105,7 +1121,9 @@ export function syncProjectRuntimeAssets(
   for (const change of changes) {
     if (!change.replacesCommittedCopy) continue;
     console.warn(
-      `✓ Updated: ${change.file} (an unedited copy from another Flisk version). Commit this change.`,
+      change.keepsIgnoreScripts
+        ? `✓ Updated: ${change.file} (a copy from an older Flisk starter; it keeps --ignore-scripts). Commit this change.`
+        : `✓ Updated: ${change.file} (an unedited copy from another Flisk version). Commit this change.`,
     );
   }
 

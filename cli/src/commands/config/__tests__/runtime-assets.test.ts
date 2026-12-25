@@ -145,4 +145,43 @@ describe("config regenerate runtime asset planning and sync (#354)", () => {
     expect(fs.readFileSync(path.join(dir, "team.sh"), "utf-8")).toBe("echo team\n");
     expect(fs.readFileSync(path.join(dir, "ours", "notes.txt"), "utf-8")).toBe("notes\n");
   });
+
+  it("updates the starters' old install-deps.sh but keeps its --ignore-scripts, then stays quiet", () => {
+    const root = createTempProject({ projectJson: configProjectJson("runtime-starter") });
+    const starter = fs.readFileSync(
+      path.join(
+        import.meta.dirname,
+        "../../../generator/__tests__/fixtures/install-deps-starters.sh",
+      ),
+      "utf-8",
+    );
+    const target = initGitWithCommittedInstallDeps(root, starter);
+    const file = "shared-platform-engineering/docker-templates/install-deps.sh";
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      syncProjectRuntimeAssets(root);
+      const updated = fs.readFileSync(target, "utf-8");
+      expect(updated).toMatch(/^\s*bun install --ignore-scripts \$args/m);
+      expect(updated).not.toContain("--concurrent-tasks");
+      expect(updated).toContain("--network-concurrency");
+      expect(warn.mock.calls.map(String)).toEqual([
+        `✓ Updated: ${file} (a copy from an older Flisk starter; it keeps --ignore-scripts). Commit this change.`,
+      ]);
+
+      // Later runs neither warn nor drop the flag, also when they rewrite another script in the folder.
+      warn.mockClear();
+      fs.rmSync(path.join(path.dirname(target), "prisma-normalize-client.sh"));
+      expect(syncProjectRuntimeAssets(root).changes).toContainEqual(
+        expect.objectContaining({ file, status: "unchanged" }),
+      );
+      expect(fs.readFileSync(target, "utf-8")).toBe(updated);
+      expect(warn).not.toHaveBeenCalled();
+
+      // --force asks for Flisk's own script.
+      syncProjectRuntimeAssets(root, { force: true });
+      expect(fs.readFileSync(target, "utf-8")).not.toContain("--ignore-scripts");
+    } finally {
+      warn.mockRestore();
+    }
+  });
 });

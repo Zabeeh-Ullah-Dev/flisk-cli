@@ -54,7 +54,9 @@ function printRuntimeAssetDryRun(runtimeAssets: readonly RuntimeAssetChange[]): 
       console.log(
         chalk.gray(
           asset.replacesCommittedCopy
-            ? "     Status: UPDATED (committed, but an unedited copy from another Flisk version)"
+            ? asset.keepsIgnoreScripts
+              ? "     Status: UPDATED (a copy from an older Flisk starter; it keeps --ignore-scripts)"
+              : "     Status: UPDATED (committed, but an unedited copy from another Flisk version)"
             : "     Status: UPDATED",
         ),
       );

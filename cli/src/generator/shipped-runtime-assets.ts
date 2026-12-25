@@ -41,12 +41,48 @@ export const SHIPPED_RUNTIME_ASSET_HASHES: Readonly<Record<string, readonly stri
   ],
 };
 
+/**
+ * SHA-256 of the known `install-deps.sh` copies whose only edit is `bun install --ignore-scripts`. The Flisk starters come
+ * with one, as a guard against install scripts of dependencies. Flisk updates such a copy but never takes the flag away.
+ *
+ * Changed install-deps.sh? Append the hash of `withIgnoreScripts(<the new script>)` and keep the old ones.
+ */
+export const GUARDED_INSTALL_DEPS_HASHES: readonly string[] = [
+  // Based on 1.4.0. Bun 1.4 refuses its `--concurrent-tasks` flag.
+  "2f6c68f91580a1f53d1fc2fba34f247c3000f2e377779553b9bfc30355fbfe40",
+  // Based on 1.4.90 to 1.4.95.
+  "a963ad067dd29e439acf7b6198a7555797cc7e0c3ff85919bf92bcd41b647f55",
+];
+
+function hashOf(content: Buffer): string {
+  const text = content.toString("utf-8").replace(/\r\n/g, "\n");
+  return createHash("sha256").update(text).digest("hex");
+}
+
 /** Whether `content` is a version of the `docker-templates` script `name` that Flisk itself shipped, so nobody edited it. */
 export function isShippedRuntimeAsset(name: string, content: Buffer): boolean {
-  const hashes = Object.hasOwn(SHIPPED_RUNTIME_ASSET_HASHES, name)
-    ? SHIPPED_RUNTIME_ASSET_HASHES[name]
-    : undefined;
-  if (!hashes) return false;
-  const text = content.toString("utf-8").replace(/\r\n/g, "\n");
-  return hashes.includes(createHash("sha256").update(text).digest("hex"));
+  return (
+    Object.hasOwn(SHIPPED_RUNTIME_ASSET_HASHES, name) &&
+    (SHIPPED_RUNTIME_ASSET_HASHES[name] ?? []).includes(hashOf(content))
+  );
+}
+
+/** Whether `content` is Flisk's `install-deps.sh`, of any known version, with only `--ignore-scripts` added. */
+export function isGuardedInstallDeps(name: string, content: Buffer): boolean {
+  return name === "install-deps.sh" && GUARDED_INSTALL_DEPS_HASHES.includes(hashOf(content));
+}
+
+/** `install-deps.sh` with `--ignore-scripts` on its `bun install`, and without the remark on why that flag is missing. */
+export function withIgnoreScripts(script: Buffer): Buffer {
+  const command = "bun install $args";
+  const remark = " # NOSONAR S6505:";
+  const lines = script.toString("utf-8").split("\n");
+  const guarded = lines.map((line) => {
+    if (line.trimStart().startsWith(command)) {
+      return line.replace("bun install", "bun install --ignore-scripts");
+    }
+    const at = line.indexOf(remark);
+    return at === -1 ? line : line.slice(0, at);
+  });
+  return Buffer.from(guarded.join("\n"), "utf-8");
 }

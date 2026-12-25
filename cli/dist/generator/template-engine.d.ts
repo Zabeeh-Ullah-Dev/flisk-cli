@@ -123,6 +123,8 @@ export interface RuntimeAssetChange {
     lineDiff: number;
     /** Set on an `updated` git-tracked file that nobody edited: it is a version an earlier Flisk release shipped. */
     replacesCommittedCopy?: true;
+    /** Set when the project's `install-deps.sh` runs `bun install --ignore-scripts`, which an update leaves in place. */
+    keepsIgnoreScripts?: true;
 }
 export interface ProjectRuntimeAssetsResult {
     copiedDirs: string[];
