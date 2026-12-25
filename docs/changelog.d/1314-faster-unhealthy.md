@@ -1,1 +1,0 @@
-- `flisk status` marks a local-process service that stops answering its health check as unhealthy after about 6 seconds instead of 15 (#1314).

@@ -1,1 +1,0 @@
-- `flisk resource <name> --feature prisma --path <folder>` puts the migrator beside the new API and prints where it is. Before, it always went to `services/<stack>/`, where `flisk up` could miss it. Flisk also warns when `discovery.paths` does not cover the migrator (#799).

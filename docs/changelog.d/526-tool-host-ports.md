@@ -1,1 +1,0 @@
-- In a local-process project, a second database or tool of the same kind now gets the next free port instead of one that stops `flisk up`, `port` in its `service.json` moves only the port on your computer, and local services get an address that works, such as `127.0.0.1:3307` (#526, #527).

@@ -1,1 +1,0 @@
-- `flisk down` waits for Tilt to exit without listing every process on the machine again and again, and it continues sooner once Tilt is gone (#868).

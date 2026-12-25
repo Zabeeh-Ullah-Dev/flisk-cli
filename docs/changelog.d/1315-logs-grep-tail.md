@@ -1,1 +1,0 @@
-- `flisk logs --grep` searches the whole buffered log (up to 10000 lines) and `--tail` limits the matches, so an older match is no longer missed (#1315).

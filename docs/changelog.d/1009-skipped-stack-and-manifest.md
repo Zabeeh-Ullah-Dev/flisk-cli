@@ -1,1 +1,0 @@
-- Stack names discovery skips (docs, test, vendor, target and the rest) are now refused up front, and a `service.json` stranded inside a skipped folder is reported with the real reason instead of being passed over silently (#1009).

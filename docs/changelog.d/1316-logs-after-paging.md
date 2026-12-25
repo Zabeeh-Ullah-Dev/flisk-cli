@@ -1,1 +1,0 @@
-- `flisk logs --after <cursor> --tail <n>` returns the oldest unread lines first and never moves `nextCursor` past a line it left out (#1316).

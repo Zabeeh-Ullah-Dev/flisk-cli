@@ -1,1 +1,0 @@
-- `flisk restart <service>` now applies edits to `service.json` and `service.local.json` in local-process projects (#1320).

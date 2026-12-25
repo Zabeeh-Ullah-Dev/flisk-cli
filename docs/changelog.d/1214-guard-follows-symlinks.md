@@ -1,1 +1,0 @@
-- The hook that stops an AI agent from editing files Flisk generates now also works when the project is opened through a symlink, such as `/tmp` on macOS. New projects get the fixed hook; an existing project keeps the one it has (#1214).

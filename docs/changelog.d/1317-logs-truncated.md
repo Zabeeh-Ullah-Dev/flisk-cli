@@ -1,1 +1,0 @@
-- `flisk logs --tail <n> --json` reports `truncated: true` when older lines were left out (#1317).
