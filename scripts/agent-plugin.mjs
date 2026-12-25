@@ -242,11 +242,14 @@ function main() {
   if (typeof file !== "string" || !file) return 0;
   const root = process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd();
   const target = path.resolve(root, file);
-  // Claude Code can name the project /private/tmp/x and the file /tmp/x/... (a macOS symlink), so compare both spellings (#1214).
-  const spellings = [
-    [root, target],
-    [realPath(path.resolve(root)), realPath(target)],
-  ].map(([from, to]) => path.relative(from, to).split(path.sep).join("/"));
+  const realRoot = realPath(path.resolve(root));
+  // Claude Code can name the project /private/tmp/x and the file /tmp/x/... (a macOS symlink), so find the project folder
+  // in the file's own path, and also compare the paths with every symlink resolved (#1214).
+  const relative = (from, to) => path.relative(from, to).split(path.sep).join("/");
+  const spellings = [relative(realRoot, realPath(target))];
+  for (let dir = target; dir !== path.dirname(dir); dir = path.dirname(dir)) {
+    if (realPath(dir) === realRoot) spellings.unshift(relative(dir, target));
+  }
   const rel = spellings.find((spelling) => generatedSource(spelling)) ?? spellings[0];
   const source = generatedSource(rel);
   if (!source) return 0;
