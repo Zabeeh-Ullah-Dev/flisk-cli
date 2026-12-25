@@ -295,7 +295,7 @@ export function readNativeLogLines(projectRoot, services, options) {
                 time: entry.time,
                 resource,
                 level: null,
-                source: null,
+                source: "runtime",
                 text: entry.text,
                 run: entry.run,
             });

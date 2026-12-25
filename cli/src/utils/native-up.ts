@@ -852,10 +852,11 @@ function refreshSelectedResources(
   try {
     clearDiscoveryResultCache(projectRoot);
     const { resources } = discoverResourcesWithProblems(projectRoot);
-    const overridden = applyServiceLocalOverrides(resources, { skipInvalidFiles: true }).resources;
+    const overridden = applyServiceLocalOverrides(resources).resources;
     const byName = new Map(overridden.map((resource) => [resource.name, resource]));
     return selected.map((previous) => byName.get(previous.name) ?? previous);
   } catch {
+    // An unreadable manifest or service.local.json keeps the settings the run has now, local overrides included.
     return selected;
   }
 }
@@ -897,7 +898,14 @@ export function nativeUpReload(run: NativeUpRun): {
     }
   }
   if (run.chosenPorts.size > 0) {
-    applyChosenNativePorts(replanned.services, run.chosenPorts, run.declaredPorts);
+    // A port edited in service.json since `flisk up` replaces the one chosen for the old value.
+    const stillChosen = new Map(
+      [...run.chosenPorts].filter(([name]) => {
+        const port = replanned.services.find((service) => service.name === name)?.port;
+        return port === run.declaredPorts.get(name);
+      }),
+    );
+    applyChosenNativePorts(replanned.services, stillChosen, run.declaredPorts);
   }
   return { plans: replanned.services, baseEnv: fresh };
 }

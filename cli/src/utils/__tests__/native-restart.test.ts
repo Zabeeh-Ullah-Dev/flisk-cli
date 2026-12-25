@@ -324,5 +324,22 @@ describe("nativeUpReload (#1320)", () => {
 
     const reloaded = nativeUpReload(run);
     expect(reloaded.plans[0]?.env.GREETING).toBe("v2");
+
+    // A port chosen for a busy one is kept until service.json names another port.
+    run.declaredPorts.set("api", 4199);
+    run.chosenPorts.set("api", 4300);
+    expect(nativeUpReload(run).plans[0]?.port).toBe(4300);
+    writeFileSync(
+      join(root, "services", "api", "service.json"),
+      JSON.stringify({ ...initialResource.config, port: 4200 }),
+    );
+    expect(nativeUpReload(run).plans[0]?.port).toBe(4200);
+
+    // A service.local.json that cannot be read must not drop the settings the run already has.
+    writeFileSync(join(root, "services", "api", "service.local.json"), "{ broken");
+    run.input.selected = [
+      { ...initialResource, config: { ...initialResource.config, env: { GREETING: "local" } } },
+    ];
+    expect(nativeUpReload(run).plans[0]?.env.GREETING).toBe("local");
   });
 });

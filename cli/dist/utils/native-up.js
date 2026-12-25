@@ -20,6 +20,8 @@ import { findPortOccupant } from "./port-occupant.js";
 import { readProjectNameOrUndefined } from "./project-reader.js";
 import { readProjectRecords } from "./project-registry.js";
 import { runDatabaseUses, writeRunDatabases } from "./run-databases.js";
+import { applyServiceLocalOverrides } from "./service-local-overrides.js";
+import { clearDiscoveryResultCache, discoverResourcesWithProblems } from "./services.js";
 import { databaseResourceNames, namesSharedPlatformPostgres } from "./shared-platform-postgres.js";
 import { describeToolchainFinding, findToolchainMismatches } from "./toolchain.js";
 import { classifyUpFailure, withUpFailureCodes } from "./up-failure-codes.js";
@@ -568,15 +570,28 @@ export async function nativeUpRuntimePreflight(run) {
     if (portProblems.length > 0)
         run.failProblems(portProblems);
 }
-/** What a restart (`flisk restart`, the MCP resource_restart) replans from: the env as it is now. */
-function nativeUpReload(run) {
+function refreshSelectedResources(projectRoot, selected) {
+    try {
+        clearDiscoveryResultCache(projectRoot);
+        const { resources } = discoverResourcesWithProblems(projectRoot);
+        const overridden = applyServiceLocalOverrides(resources).resources;
+        const byName = new Map(overridden.map((resource) => [resource.name, resource]));
+        return selected.map((previous) => byName.get(previous.name) ?? previous);
+    }
+    catch {
+        // An unreadable manifest or service.local.json keeps the settings the run has now, local overrides included.
+        return selected;
+    }
+}
+/** What a restart (`flisk restart`, the MCP resource_restart) replans from: the env and service.json as they are now (#1320). */
+export function nativeUpReload(run) {
     const { projectRoot, selected } = run.input;
     const fresh = runVariables(projectRoot, run.input.envFilePath);
     const shadowed = shadowedEnvKeys(projectRoot, run.input.envFilePath);
     if (shadowed.length > 0 && !run.quiet) {
         console.log(chalk.yellow(`[flisk] ${shadowed.join(", ")} set in .env but overridden by the shell that started \`flisk up\`; a restart keeps the shell value. Unset it and run \`flisk down\` then \`flisk up\`.`));
     }
-    const replanned = planNativeRun(selected, fresh, projectRoot, readProjectNameOrUndefined(projectRoot));
+    const replanned = planNativeRun(refreshSelectedResources(projectRoot, selected), fresh, projectRoot, readProjectNameOrUndefined(projectRoot));
     if (replanned.errors.length > 0)
         throw new FliskError(replanned.errors.join("\n"), [
             "Fix the problems above, then rerun `flisk up`",
@@ -590,7 +605,12 @@ function nativeUpReload(run) {
         }
     }
     if (run.chosenPorts.size > 0) {
-        applyChosenNativePorts(replanned.services, run.chosenPorts, run.declaredPorts);
+        // A port edited in service.json since `flisk up` replaces the one chosen for the old value.
+        const stillChosen = new Map([...run.chosenPorts].filter(([name]) => {
+            const port = replanned.services.find((service) => service.name === name)?.port;
+            return port === run.declaredPorts.get(name);
+        }));
+        applyChosenNativePorts(replanned.services, stillChosen, run.declaredPorts);
     }
     return { plans: replanned.services, baseEnv: fresh };
 }

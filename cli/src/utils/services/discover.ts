@@ -6,7 +6,11 @@ import { dirname, join } from "node:path";
 import type { DiscoveredResource, DiscoveryProblem, ResourceConfig } from "../../types/index.js";
 import { SERVICE_JSON, SKIP_DIRECTORIES } from "../constants.js";
 import { declaredDependsOn } from "../dependency-graph.js";
-import { namesDirectoryLiterally, readDiscoveryPaths } from "../discovery-paths.js";
+import {
+  isPathDiscovered,
+  namesDirectoryLiterally,
+  readDiscoveryPaths,
+} from "../discovery-paths.js";
 import { errorFactories, FliskError } from "../errors.js";
 import { declaresCommand, validateNativeServiceFields } from "../native-service.js";
 import { findProjectRoot } from "../paths.js";
@@ -66,9 +70,15 @@ function walkServiceJsonFiles(
         // Bounded probe only: a manifest directly inside the skipped folder is stranded
         // (#1009), so report it with the real reason instead of passing over it silently.
         // The folder itself is never read, so node_modules-sized trees stay unwalked.
+        // A copy inside a service's own folder (a build that copies service.json to dist/) is not a
+        // service, and neither is a file outside discovery.paths: reporting those would fail `flisk up`.
         const stranded = join(fullPath, RESOURCE_JSON_FILENAME);
         try {
-          if (fs.statSync(stranded).isFile()) {
+          if (
+            fs.statSync(stranded).isFile() &&
+            !entries.some((sibling) => sibling.name === RESOURCE_JSON_FILENAME) &&
+            isPathDiscovered(projectRoot, fullPath, discoveryPaths)
+          ) {
             problems.push({
               path: stranded,
               reason:

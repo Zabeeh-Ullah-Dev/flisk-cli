@@ -1,0 +1,1 @@
+- `flisk status` and `flisk logs` keep showing a running local-process service after its `service.json` is deleted or renamed (#1321).

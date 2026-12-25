@@ -62,7 +62,7 @@ describe("flisk restart", () => {
 
   it("returns NATIVE_NOT_RUNNING for a native project without calling Tilt", () => {
     const tmp = createTempProject({ resources: nativeServices });
-    const res = runFlisk(["restart", "api", "--json", "--port=59999"], tmp);
+    const res = runFlisk(["restart", "api", "--json"], tmp, { TILT_PORT: "59999" });
     expect(res.status).toBe(1);
     const envelope = JSON.parse(res.stdout);
     expect(envelope.data).toBeNull();

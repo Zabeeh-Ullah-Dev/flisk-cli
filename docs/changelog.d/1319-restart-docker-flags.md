@@ -1,0 +1,1 @@
+- `flisk restart --rebuild` and `--port` are now refused in local-process projects, where they were silently ignored (#1319).

@@ -45,10 +45,14 @@ import { leadingProgram, pathHasRelativeEntry } from "./preflight.js";
  * nothing in this module spawns, signals or probes a process.
  */
 
-/** Defaults for the periodic re-probe of a ready local process (#4692). */
-/** Default interval and retry count for re-probing a running local-process service (#1314). */
-export const DEFAULT_REPROBE_INTERVAL_MS = 1_000;
-export const DEFAULT_REPROBE_RETRIES = 2;
+/**
+ * Defaults for the periodic re-probe of a ready local process (#4692). A dead service shows as unhealthy after about six
+ * seconds (#1314), which still leaves a watcher time to rebuild and restart the server after a save.
+ */
+export const DEFAULT_REPROBE_INTERVAL_MS = 2_000;
+export const DEFAULT_REPROBE_RETRIES = 3;
+/** Slower when a failure kills the process (`onFailure: "restart"`), so a rebuild is not mistaken for a dead service. */
+const RESTART_REPROBE_INTERVAL_MS = 5_000;
 
 /** Everything the supervisor needs to start one service. */
 export interface NativeServicePlan {
@@ -281,7 +285,12 @@ export function planNativeRun(
         healthCheck.retries !== undefined ||
         healthCheck.onFailure !== undefined)
         ? {
-            intervalMs: (healthCheck.interval ?? DEFAULT_REPROBE_INTERVAL_MS / 1000) * 1000,
+            intervalMs:
+              healthCheck.interval !== undefined
+                ? healthCheck.interval * 1000
+                : healthCheck.onFailure === "restart"
+                  ? RESTART_REPROBE_INTERVAL_MS
+                  : DEFAULT_REPROBE_INTERVAL_MS,
             retries: healthCheck.retries ?? DEFAULT_REPROBE_RETRIES,
             onFailure: healthCheck.onFailure ?? "report",
           }

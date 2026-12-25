@@ -220,14 +220,17 @@ export const logsCommand = addProjectOption(attachNoPositionalHint(new Command("
         // An imported Tiltfile is the orchestration even when every service.json declares `command`: `up`
         // runs Tilt for it, so the native log files are not where its output lives.
         const importsTiltfile = isTiltfileOrchestration(projectRoot);
-        // When the only service.json that declared `command` was skipped, discovery finds nothing native,
-        // but a live native run still records its services. Log files alone outlive a shutdown, so only a
-        // supervisor that is still running counts as a current run. Complete discovery stays authoritative.
-        const recordedOnly = partialDiscovery &&
-            projectResources !== null &&
+        const liveRunState = readNativeRunState(projectRoot);
+        const liveSupervisor = await isNativeRunSupervisorAlive(liveRunState);
+        const liveRunNames = liveSupervisor && liveRunState ? Object.keys(liveRunState.services) : [];
+        // When the only service.json that declared `command` was skipped or removed while running,
+        // discovery finds nothing native, but a live native run still records its services (#1321).
+        const recordedOnly = projectResources !== null &&
             projectResources.length === 0 &&
-            recordedNativeServiceNames(projectRoot).length > 0 &&
-            (await isNativeRunSupervisorAlive(readNativeRunState(projectRoot)));
+            ((partialDiscovery &&
+                recordedNativeServiceNames(projectRoot).length > 0 &&
+                liveSupervisor) ||
+                liveRunNames.length > 0);
         const resources = !importsTiltfile && projectResources !== null
             ? isNativeProject(projectResources) || recordedOnly
                 ? projectResources
@@ -235,11 +238,11 @@ export const logsCommand = addProjectOption(attachNoPositionalHint(new Command("
             : null;
         if (resources) {
             const known = resources.map((resource) => resource.name);
-            // A skipped service.json hides a real service from `known`, but the recorded run and its log
-            // files still name it, so a partial discovery defers a name to what the run on disk recorded.
+            // A skipped or removed service.json hides a live service from `known`, so defer to the
+            // live supervisor's recorded services (and recorded logs when discovery was partial).
             const available = partialDiscovery
-                ? [...new Set([...known, ...recordedNativeServiceNames(projectRoot)])]
-                : known;
+                ? [...new Set([...known, ...recordedNativeServiceNames(projectRoot), ...liveRunNames])]
+                : [...new Set([...known, ...liveRunNames])];
             const unknown = services.filter((name) => !available.includes(name));
             if (unknown.length > 0) {
                 const error = errorFactories.unknownServices(unknown, available);
@@ -254,18 +257,23 @@ export const logsCommand = addProjectOption(attachNoPositionalHint(new Command("
             if (options.port !== undefined) {
                 fail("USAGE", "--port applies to Docker/Tilt projects; this project runs local processes.", 2);
             }
-            // A local-process project has no Tilt to reach, so an idle run is not a "Tilt not running" error.
-            // Report the actual state instead, with a runtime-neutral code and command to start the stack.
-            const states = nativeServiceStates(projectRoot, available);
-            const reported = states ? Object.values(states) : [];
-            const notRunning = (status) => status === "stopped" || status === "unknown";
-            if (reported.length > 0 && reported.every((state) => notRunning(state.status))) {
-                fail("SERVICES_NOT_RUNNING", "No services of this project are running. Start them with: flisk up");
-            }
             let selected = services.length > 0 ? services : available;
             const runSelector = options.run ?? "current";
             const runState = runSelector === "current" || options.unhealthy ? readNativeRunState(projectRoot) : null;
             const startedAt = Date.parse(runState?.startedAt ?? "");
+            const states = nativeServiceStates(projectRoot, available);
+            const reported = states ? Object.values(states) : [];
+            const notRunning = (status) => status === "stopped" || status === "unknown";
+            const allStopped = reported.length > 0 && reported.every((state) => notRunning(state.status));
+            // Allow reading saved logs when the user asks for an explicit run (--run previous / <id>) or when
+            // a crashed/stopped run already recorded log runs on disk (#1313).
+            if (allStopped && options.run === undefined) {
+                const hasSavedRuns = !options.unhealthy &&
+                    [...nativeRunIdsByService(projectRoot, selected).values()].some((ids) => ids.length > 0);
+                if (!hasSavedRuns) {
+                    fail("SERVICES_NOT_RUNNING", "No services of this project are running. Start them with: flisk up");
+                }
+            }
             let unhealthy;
             let sinceMs = options.since === undefined ? undefined : sinceMilliseconds(options.since);
             if (options.unhealthy) {

@@ -768,7 +768,7 @@
           "properties": {
             "enabled": { "description": "Whether health checks are enabled; false disables them, like healthCheck: false.", "type": "boolean" },
             "required": { "description": "Whether this service's health check must pass for flisk up and flisk up --wait to succeed. Defaults to true. Set to false for optional sidecars so a failing health check is reported without blocking stack readiness. A dependent with an explicit service_healthy condition on it still waits for the probe to pass.", "type": "boolean" },
-            "interval": { "type": "number", "exclusiveMinimum": 0, "description": "Seconds between health probes: the Compose probe for a container, and the periodic re-probe of an already-ready local process (default 5)." },
+            "interval": { "type": "number", "exclusiveMinimum": 0, "description": "Seconds between health probes: the Compose probe for a container, and the periodic re-probe of an already-ready local process (default 2, or 5 with onFailure: restart)." },
             "timeout": { "type": "number", "exclusiveMinimum": 0, "description": "Seconds a container health probe may take." },
             "startPeriod": { "type": "number", "exclusiveMinimum": 0, "description": "Seconds after the container starts before failed probes count (Compose start_period), for an app that is slow to boot." },
             "retries": { "type": "integer", "minimum": 0, "description": "Consecutive failed probes before the container is unhealthy, or a ready local process is reported unhealthy (default 3)." },

@@ -171,6 +171,20 @@ describe("discoverServiceManifestPaths with discovery.paths", () => {
     expect(problems[0]?.reason).not.toContain("discovery.paths");
   });
 
+  it("does not report a build copy inside a service or a file outside discovery.paths (#1009)", () => {
+    writeDiscoveryPaths(["services/*"]);
+    const manifest = JSON.stringify({ appName: "api", appType: "backend" });
+    for (const dir of ["services/api", "services/api/dist", "packages/lib/test"]) {
+      mkdirSync(join(root, dir), { recursive: true });
+      writeFileSync(join(root, dir, "service.json"), manifest);
+    }
+
+    const { resources, problems } = discoverResourcesWithProblems(root);
+
+    expect(resources.map((resource) => resource.name)).toEqual(["api"]);
+    expect(problems).toEqual([]);
+  });
+
   it("ignores an invalid discovery configuration without warning", () => {
     mkdirSync(join(root, ".flisk"), { recursive: true });
     writeFileSync(join(root, ".flisk", "project.json"), "{ invalid-json");

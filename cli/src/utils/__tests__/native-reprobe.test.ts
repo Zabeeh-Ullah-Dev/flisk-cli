@@ -290,9 +290,28 @@ setInterval(() => {}, 60_000);
     expect(nativeServiceStates(root, ["api"]).api.status).toBe("ready");
 
     writeFileSync(join(root, "crash"), "");
-    await waitFor(() => nativeServiceStates(root, ["api"]).api.status === "unhealthy", 5_000);
+    await waitFor(() => nativeServiceStates(root, ["api"]).api.status === "unhealthy", 12_000);
     expect(nativeServiceStates(root, ["api"]).api.reason).toContain(
-      "GET /health failed 2 consecutive probes",
+      "GET /health failed 3 consecutive probes",
     );
-  }, 15_000);
+  }, 20_000);
+
+  it("keeps the slower interval when a failed health check restarts the process (#1314)", () => {
+    const root = createTempDir();
+    const plan = planNativeRun(
+      [
+        nativeService(root, "report", { command: "node a.mjs", healthCheck: { retries: 4 } }),
+        nativeService(root, "restart", {
+          command: "node b.mjs",
+          healthCheck: { onFailure: "restart" },
+        }),
+      ],
+      {},
+      root,
+    );
+    expect(plan.services.map((service) => service.reprobe)).toEqual([
+      { intervalMs: 2_000, retries: 4, onFailure: "report" },
+      { intervalMs: 5_000, retries: 3, onFailure: "restart" },
+    ]);
+  });
 });
