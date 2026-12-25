@@ -114,9 +114,12 @@ const verify = vi.hoisted(() => {
               networks: string[];
               images: string[];
             };
+            sharedVolumeProtected?: boolean;
+            protectedVolumes?: string[];
           }
         | undefined => ({
         name: "test-project",
+        sharedVolumeProtected: false,
         artifacts: { containers: ["web"], volumes: ["db-data"], networks: [], images: ["img:1"] },
       }),
     ),
@@ -178,8 +181,16 @@ vi.mock("../../../utils/colima-disk.js", async (importOriginal) => ({
   ...colima,
 }));
 vi.mock("../find.js", () => ({ ...find }));
-vi.mock("../verify.js", () => ({ ...verify }));
+vi.mock("../verify.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../verify.js")>()),
+  ...verify,
+}));
 
+import {
+  type CheckoutDatabaseDrop,
+  NO_POSTGRES_CONTAINER,
+} from "../../../utils/checkout-database-purge.js";
+import type { ProjectArtifacts } from "../../../utils/project-purge.js";
 import {
   planNetworkPruneOrWarn,
   printNativeStop,
@@ -525,24 +536,116 @@ describe("planNetworkPruneOrWarn", () => {
 });
 
 describe("purgeOrWarn", () => {
+  const VOLUME = "test-project-database-management_test_project_postgres_data";
+  const dropped = (more: Partial<CheckoutDatabaseDrop> = {}): CheckoutDatabaseDrop => ({
+    suffix: "",
+    dropped: ["app_db"],
+    kept: [],
+    others: [],
+    ...more,
+  });
+  const withVolume = (sharedVolumeProtected = false) =>
+    verify.projectArtifacts.mockReturnValue({
+      name: "test-project",
+      sharedVolumeProtected,
+      protectedVolumes: sharedVolumeProtected ? [VOLUME] : [],
+      artifacts: {
+        containers: [],
+        volumes: sharedVolumeProtected ? ["cache"] : [VOLUME, "cache"],
+        networks: [],
+        images: [],
+      },
+    });
+  const removedVolumes = () =>
+    (purge.removeProjectArtifacts.mock.lastCall as unknown as [ProjectArtifacts])[0].volumes;
+
+  // Each row: what Postgres said, the volumes that go, and whether the purge counts as unfinished (#984).
+  it.each<[string, Partial<CheckoutDatabaseDrop>, string[], boolean]>([
+    ["holds only this checkout", {}, [VOLUME, "cache"], false],
+    ["holds another checkout", { others: ["shop_web_abcd1234"] }, ["cache"], false],
+    ["is gone", { dropped: [], skipped: NO_POSTGRES_CONTAINER }, ["cache"], true],
+    ["cannot be asked", { dropped: [], skipped: "no answer" }, ["cache"], true],
+    ["refused a drop", { kept: [{ name: "app_db", reason: "in use" }] }, ["cache"], true],
+  ])("when Postgres %s, deletes the right volumes", (_name, databases, volumes, isUnfinished) => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    withVolume();
+    purge.removeProjectArtifacts.mockReturnValue({
+      removed: { containers: [], volumes, networks: [], images: [] },
+      kept: [],
+    });
+    const result = purgeOrWarn(projectRoot, false, dropped(databases));
+    expect(removedVolumes()).toEqual(volumes);
+    expect((result?.problems.length ?? 0) > 0).toBe(isUnfinished);
+    expect(result?.kept.map((kept) => kept.name)).toEqual(volumes.includes(VOLUME) ? [] : [VOLUME]);
+  });
+
+  it("is done when the project never had a Postgres", () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    purge.removeProjectArtifacts.mockReturnValue({
+      removed: { containers: [], volumes: ["db-data"], networks: [], images: [] },
+      kept: [],
+    });
+    const result = purgeOrWarn(projectRoot, true, dropped({ skipped: NO_POSTGRES_CONTAINER }));
+    expect(result?.problems).toEqual([]);
+  });
+
+  it("is not done when another checkout keeps the volume and this one's databases are still in it", () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    withVolume(true);
+    const result = purgeOrWarn(projectRoot, true, dropped({ skipped: NO_POSTGRES_CONTAINER }));
+    expect(result?.problems).toContain(
+      `Could not drop this checkout's databases: ${NO_POSTGRES_CONTAINER}`,
+    );
+  });
+
+  it("says that the volume stays when another checkout uses it", () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    withVolume(true);
+    purge.removeProjectArtifacts.mockReturnValue({
+      removed: { containers: [], volumes: ["cache"], networks: [], images: [] },
+      kept: [],
+    });
+    const result = purgeOrWarn(projectRoot, false, dropped());
+    expect(result?.problems).toEqual([]);
+    expect(result?.kept).toEqual([
+      { kind: "volumes", name: VOLUME, reason: "another checkout of this project uses it" },
+    ]);
+    expect(log.mock.calls.flat().join("\n")).toContain(`Kept volume ${VOLUME}`);
+  });
+
   it("warns when the project name cannot be read", () => {
     verify.projectArtifacts.mockReturnValue(undefined);
     const printed: string[] = [];
     vi.spyOn(console, "log").mockImplementation((text) => printed.push(String(text)));
-    expect(purgeOrWarn(projectRoot, false)).toBeUndefined();
+    expect(purgeOrWarn(projectRoot, false, dropped())).toBeUndefined();
     expect(printed.join("\n")).toContain("Could not read the project name; nothing purged.");
   });
 
   it("removes the project objects and reports what was kept", () => {
     const printed: string[] = [];
     vi.spyOn(console, "log").mockImplementation((text) => printed.push(String(text)));
-    const result = purgeOrWarn(projectRoot, false);
+    const result = purgeOrWarn(projectRoot, false, dropped());
     expect(result?.removed.containers).toEqual(["web"]);
     expect(printed.join("\n")).toContain("Removed 3 Docker objects of test-project");
     expect(printed.join("\n")).toContain("containers: web");
     expect(printed.join("\n")).toContain("volumes: db-data");
     expect(printed.join("\n")).toContain("images: img:1");
     expect(printed.join("\n")).toContain("Kept image img:2: in use by another container");
+    expect(printed.join("\n")).toContain("Purge failed:");
+    expect(result?.problems).toEqual(["Kept image img:2: in use by another container"]);
+  });
+
+  it("has no problem when all artifacts are removed and databases dropped", () => {
+    const printed: string[] = [];
+    vi.spyOn(console, "log").mockImplementation((text) => printed.push(String(text)));
+    purge.removeProjectArtifacts.mockReturnValue({
+      removed: { containers: ["web"], volumes: ["db-data"], networks: [], images: [] },
+      kept: [],
+    });
+    const result = purgeOrWarn(projectRoot, false, dropped());
+    expect(result?.problems).toEqual([]);
+    expect(printed.join("\n")).toContain("volumes: db-data");
+    expect(printed.join("\n")).not.toContain("Purge failed:");
   });
 });
 

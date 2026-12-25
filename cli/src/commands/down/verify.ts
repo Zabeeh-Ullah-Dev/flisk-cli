@@ -1,7 +1,13 @@
 // Copyright (c) 2026 Flisk Landscape contributors
 // SPDX-License-Identifier: MIT
+import { realpathSync } from "node:fs";
+import { resolve } from "node:path";
 import chalk from "chalk";
-import { isSharedPostgresVolume } from "../../utils/checkout-database-purge.js";
+import {
+  type CheckoutDatabaseDrop,
+  isSharedPostgresVolume,
+} from "../../utils/checkout-database-purge.js";
+import { checkoutDatabaseSuffix } from "../../utils/database-name.js";
 import {
   type ContainerRuntimeStatus,
   dockerProbeFailedWithAccessError,
@@ -14,8 +20,12 @@ import {
   projectComposeProjects,
 } from "../../utils/down-cleanup.js";
 import { collectLeftovers, formatLeftovers, type Leftovers } from "../../utils/down-leftovers.js";
-import { listProjectArtifacts, type ProjectArtifacts } from "../../utils/project-purge.js";
-import { readProjectRecords } from "../../utils/project-registry.js";
+import {
+  listProjectArtifacts,
+  type ProjectArtifacts,
+  type PurgeResult,
+} from "../../utils/project-purge.js";
+import { folderHoldsProject, readProjectRecords } from "../../utils/project-registry.js";
 import { getTiltfilePath } from "../../utils/tilt.js";
 import { allStackNames } from "./find.js";
 
@@ -69,10 +79,39 @@ export function nothingToStopWithoutDocker(options: {
   }
 }
 
-/** This project's Docker objects for `--purge`; undefined when the project name cannot be read. */
-export function projectArtifacts(
+function canonicalCheckoutPath(dir: string): string {
+  try {
+    return realpathSync(dir);
+  } catch {
+    return resolve(dir);
+  }
+}
+
+function hasOtherCheckout(
   projectRoot: string,
-): { name: string; artifacts: ProjectArtifacts } | undefined {
+  name: string,
+  recordRoots: readonly string[] | undefined,
+): boolean {
+  if (checkoutDatabaseSuffix(projectRoot, { persist: false })) return true;
+  const here = canonicalCheckoutPath(projectRoot);
+  // A recorded folder that is gone, or holds another project now, is no reason to keep the volume. If its databases are still there, Postgres says so.
+  return (recordRoots ?? []).some(
+    (root) => canonicalCheckoutPath(root) !== here && folderHoldsProject(root, name),
+  );
+}
+
+/** The Docker objects a purge of this checkout would remove. */
+export interface PurgeTargets {
+  name: string;
+  artifacts: ProjectArtifacts;
+  /** The Postgres volume exists, and is left out of `artifacts` because another checkout is on record. */
+  sharedVolumeProtected: boolean;
+  /** That volume, named so the purge can say it was kept. */
+  protectedVolumes?: string[];
+}
+
+/** This project's Docker objects for `--purge`; undefined when the project name cannot be read. */
+export function projectArtifacts(projectRoot: string): PurgeTargets | undefined {
   let name: string;
   try {
     name = dockerProjectName(projectRoot);
@@ -89,14 +128,49 @@ export function projectArtifacts(
     knownNames,
     roots: [...new Set([...(record?.roots ?? []), projectRoot])],
   });
-  // A linked worktree and the main checkout share this volume. Removing it would destroy the other checkout's
-  // databases even after we drop only this checkout's logical databases (#4698).
+  // Only protect the shared Postgres volume when another checkout or linked worktree shares it (#4698).
+  // A sole checkout's `flisk down --purge` must remove the Postgres data volume too (#984).
+  const sharedVolumeProtected =
+    artifacts.volumes.some((volume) => isSharedPostgresVolume(volume, name)) &&
+    hasOtherCheckout(projectRoot, name, record?.roots);
   return {
     name,
-    artifacts: {
-      ...artifacts,
-      volumes: artifacts.volumes.filter((volume) => !isSharedPostgresVolume(volume, name)),
-    },
+    sharedVolumeProtected,
+    protectedVolumes: sharedVolumeProtected
+      ? artifacts.volumes.filter((volume) => isSharedPostgresVolume(volume, name))
+      : [],
+    artifacts: sharedVolumeProtected
+      ? {
+          ...artifacts,
+          volumes: artifacts.volumes.filter((volume) => !isSharedPostgresVolume(volume, name)),
+        }
+      : artifacts,
+  };
+}
+
+/**
+ * The record of checkouts keeps a limited number of folders and only `flisk up` writes it, so Postgres has the last word
+ * (#984): its volume goes only when Postgres answered and holds nothing but this checkout's databases.
+ */
+export function withholdSharedVolume(
+  targets: PurgeTargets,
+  databases: CheckoutDatabaseDrop,
+): { artifacts: ProjectArtifacts; kept: PurgeResult["kept"] } {
+  const { artifacts, name } = targets;
+  const reason = databases.skipped
+    ? `Postgres could not be asked whose data it holds (${databases.skipped})`
+    : databases.others.length > 0
+      ? `it holds databases of another checkout: ${databases.others.join(", ")}`
+      : databases.kept.length > 0
+        ? `it still holds ${databases.kept.map((kept) => kept.name).join(", ")}`
+        : undefined;
+  if (!reason) return { artifacts, kept: [] };
+  const isShared = (volume: string) => isSharedPostgresVolume(volume, name);
+  return {
+    artifacts: { ...artifacts, volumes: artifacts.volumes.filter((volume) => !isShared(volume)) },
+    kept: artifacts.volumes
+      .filter(isShared)
+      .map((volume) => ({ kind: "volumes" as const, name: volume, reason })),
   };
 }
 

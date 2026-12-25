@@ -21,7 +21,32 @@ Flisk runs **one** Postgres container for the whole project. The generated `DATA
 
 Yes. `flisk down` runs `tilt down`, which removes the containers but not named volumes. Checked with a small Compose project run through `tilt down`: the container was removed and the file in the volume was still there afterwards. The next `flisk up` starts Postgres on the same volume. Since `flisk#585` `flisk down` also stops this project's `tilt up`, and `flisk down --prune-networks` removes the project's Docker networks that no container uses; by the source it touches networks only, not volumes (not run against Docker here). Without that flag the networks are kept.
 
-`flisk down --purge` is the exception: after stopping the stack it deletes the project's volumes (the Postgres data), networks and images. Use it for a project you are done with, or to start from an empty database.
+`flisk down --purge` is the exception. Use it for a project you are done with, or to start from an empty database. It asks before it deletes anything. In a script, or with `--json`, pass `--yes`: without it nothing is stopped or deleted, and the exit code is 1.
+
+It works in this order:
+
+1. Stops `flisk up`, so nothing creates the databases again.
+2. Drops this checkout's databases while Postgres still runs, and prints their names.
+3. Removes the containers.
+4. Deletes the project's volumes, networks and images.
+
+The Postgres volume is shared by every checkout of the project, such as a git worktree. It is deleted only when Postgres answered and holds no database of another checkout. Otherwise it stays, and the command says why:
+
+| Postgres volume | When |
+| --- | --- |
+| Deleted | Only this checkout's databases were in it |
+| Kept, exit code 0 | Another checkout is on record, or has a database in it |
+| Kept, exit code 1 | Postgres could not be asked, for example because a plain `flisk down` already removed its container. Run `flisk up`, then `flisk down --purge` again |
+
+See what it would delete first. This changes nothing:
+
+```console
+$ flisk down --purge --dry-run
+Dry run - --purge would delete:
+  databases: my_shop_store
+  volumes: my-shop-database-management_my_shop_postgres_data
+  networks: my_shop_backend
+```
 
 ## A project folder you deleted
 

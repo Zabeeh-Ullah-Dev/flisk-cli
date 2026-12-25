@@ -52,6 +52,8 @@ export declare function stopTiltStack(projectRoot: string, options: {
     idle: boolean;
     json: boolean;
     verbose: boolean;
+    /** Runs after `tilt up` ended and before `tilt down` removes the containers: `--purge` needs Postgres for this. */
+    beforeContainersGo?: () => void;
 }): Promise<TiltStopOutcome>;
 /**
  * Remove this project's networks that no container uses. `isExplicit` is true when the user passed `--prune-networks`;
@@ -61,10 +63,45 @@ export declare function stopTiltStack(projectRoot: string, options: {
 export declare function pruneNetworksOrWarn(json: boolean, isExplicit: boolean, networkNames?: readonly string[]): ReturnType<typeof pruneProjectNetworks> | undefined;
 /** What `--prune-networks` would remove and keep, for `--dry-run`; undefined when the networks cannot be checked. */
 export declare function planNetworkPruneOrWarn(projectRoot: string, json: boolean): ReturnType<typeof planProjectNetworkPrune> | undefined;
-/** Delete this checkout's databases and this project's Docker volumes, networks and images for `--purge`; undefined when the project name cannot be read. */
-export declare function purgeOrWarn(projectRoot: string, json: boolean): (PurgeResult & {
-    databases?: CheckoutDatabaseDrop;
-}) | undefined;
+/** What `--purge` deleted and kept, with one sentence for each thing it could not finish. */
+export interface PurgeOutcome extends PurgeResult {
+    databases: CheckoutDatabaseDrop;
+    problems: string[];
+    suggestions: string[];
+}
+/**
+ * Drop this checkout's databases while Postgres still runs (#984), and say so at once: if a later step stops the command,
+ * the user must still learn which data is gone. With `--json` the lines go to stderr.
+ */
+export declare function dropDatabasesForPurge(projectRoot: string, json: boolean): CheckoutDatabaseDrop | undefined;
+/**
+ * Delete this project's Docker volumes, networks and images for `--purge`, after its databases were dropped; undefined
+ * when the project name cannot be read.
+ */
+export declare function purgeOrWarn(projectRoot: string, json: boolean, databases: CheckoutDatabaseDrop | undefined): PurgeOutcome | undefined;
+/** What a purge would delete, asked without changing anything: for `--dry-run` and for the question before the first deletion. */
+export declare function previewPurge(projectRoot: string): {
+    name: string;
+    databases: string[];
+    artifacts: import("../../utils/project-purge.js").ProjectArtifacts;
+    kept: {
+        kind: keyof import("../../utils/project-purge.js").ProjectArtifacts;
+        name: string;
+        reason: string;
+    }[];
+    lines: string[];
+} | undefined;
+/**
+ * Ask before `--purge` deletes anything, because none of it can be brought back. Without a terminal, or with `--json`,
+ * there is nobody to ask, so that needs `--yes`. `refused` is the error to report.
+ */
+export declare function confirmPurge(preview: NonNullable<ReturnType<typeof previewPurge>>, options: {
+    json: boolean;
+    yes: boolean;
+}): Promise<{
+    confirmed: boolean;
+    refused?: FliskError;
+}>;
 /** The `--prune-cache` outcome folded into the JSON emit: reclaimed space, or why the prune was skipped. */
 export interface CachePruneResult {
     until: string;

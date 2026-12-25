@@ -19,8 +19,11 @@ import { projectNameAt } from "../utils/project-registry.js";
 import { addProjectOption } from "../utils/project-resolution.js";
 import { isNativeRun, resolveDownProject } from "./down/find.js";
 import {
+  confirmPurge,
   dockerOnlyFlagsNote,
+  dropDatabasesForPurge,
   planNetworkPruneOrWarn,
+  previewPurge,
   printNativeStop,
   pruneBuildCacheWithConsent,
   pruneNetworksOrWarn,
@@ -32,11 +35,9 @@ import {
   supervisorSurvivalError,
 } from "./down/stop.js";
 import {
-  describeArtifacts,
   isProjectIdle,
   nothingToStopWithoutDocker,
   probeIdleBeforePrerequisites,
-  projectArtifacts,
   reportRetainedImages,
 } from "./down/verify.js";
 import { runDownAll } from "./down-all.js";
@@ -68,7 +69,7 @@ export const downCommand = addProjectOption(
   )
   .option(
     "--purge",
-    "Also drop this checkout's databases and delete this project's Docker volumes, networks and images",
+    "Also drop this checkout's databases and delete this project's Docker volumes, networks and images; asks first unless --yes",
     false,
   )
   .option("--dry-run", "Show what would be stopped without stopping", false)
@@ -285,8 +286,8 @@ export const downCommand = addProjectOption(
               ),
             )
           : [];
-      const wouldPurge =
-        options.purge && options.dryRun ? projectArtifacts(projectRoot) : undefined;
+      const purgePreview = options.purge ? previewPurge(projectRoot) : undefined;
+      const wouldPurge = options.dryRun ? purgePreview : undefined;
       // Unused networks go by default (--no-prune-networks opts out); --purge removes them too, so the preview is for the plain run.
       const wouldPruneNetworks =
         options.pruneNetworks !== false && !options.purge && options.dryRun
@@ -297,7 +298,13 @@ export const downCommand = addProjectOption(
           ok: true,
           dryRun: true,
           ...(shouldPruneCache ? { wouldPruneCache: { until: cacheUntil } } : {}),
-          ...(wouldPurge ? { wouldPurge: wouldPurge.artifacts } : {}),
+          ...(wouldPurge
+            ? {
+                wouldPurge: wouldPurge.artifacts,
+                wouldDropDatabases: wouldPurge.databases,
+                wouldKeepAfterPurge: wouldPurge.kept,
+              }
+            : {}),
           ...(wouldPruneNetworks ? { wouldPruneNetworks } : {}),
           ...(eventWatchers.length > 0
             ? { wouldStopComposeWatchers: eventWatchers.map((watcher) => watcher.pid) }
@@ -323,14 +330,19 @@ export const downCommand = addProjectOption(
           );
         }
         if (wouldPurge) {
-          const listed = describeArtifacts(wouldPurge.artifacts);
+          const { lines, kept } = wouldPurge;
           console.log(
             chalk.gray(
-              listed.length > 0
-                ? `Dry run - --purge would delete:\n  ${listed.join("\n  ")}`
-                : `Dry run - --purge would delete nothing: no Docker objects of ${wouldPurge.name} exist.`,
+              lines.length > 0
+                ? `Dry run - --purge would delete:\n  ${lines.join("\n  ")}`
+                : kept.length > 0
+                  ? "Dry run - --purge would delete nothing."
+                  : `Dry run - --purge would delete nothing: no Docker objects of ${wouldPurge.name} exist.`,
             ),
           );
+          for (const { kind, name, reason } of kept) {
+            console.log(chalk.gray(`          would keep ${kind.slice(0, -1)} ${name}: ${reason}`));
+          }
         }
         if (shouldPruneCache) {
           console.log(
@@ -340,6 +352,21 @@ export const downCommand = addProjectOption(
           );
         }
         return;
+      }
+
+      if (purgePreview) {
+        const { confirmed, refused } = await confirmPurge(purgePreview, {
+          json: Boolean(options.json),
+          yes: Boolean(options.yes),
+        });
+        if (refused) {
+          if (options.json) writeMachineError(refused);
+          return refused.exit();
+        }
+        if (!confirmed) {
+          console.log(chalk.gray("Nothing was stopped or deleted."));
+          return;
+        }
       }
 
       // Unused networks go by default: stopped projects that kept theirs used up Docker's address pools (#3650).
@@ -375,10 +402,19 @@ export const downCommand = addProjectOption(
         return;
       }
 
+      let droppedDatabases: ReturnType<typeof dropDatabasesForPurge>;
       const { stoppedTilt, composeFallback } = await stopTiltStack(projectRoot, {
         idle,
         json: Boolean(options.json),
         verbose: Boolean(options.verbose),
+        // Once `tilt up` ended nothing re-creates the databases, and Postgres still runs until `tilt down` (#984).
+        ...(options.purge
+          ? {
+              beforeContainersGo: () => {
+                droppedDatabases = dropDatabasesForPurge(projectRoot, Boolean(options.json));
+              },
+            }
+          : {}),
       });
 
       // The stack is down; the event streams it started still listen on the daemon's event bus unless ended.
@@ -396,7 +432,14 @@ export const downCommand = addProjectOption(
           ? pruneNetworksOrWarn(options.json, options.pruneNetworks === true)
           : undefined;
       // After the stack is down: containers no longer hold the volumes and networks.
-      const purged = options.purge ? purgeOrWarn(projectRoot, options.json) : undefined;
+      const purged = options.purge
+        ? purgeOrWarn(projectRoot, Boolean(options.json), droppedDatabases)
+        : undefined;
+      const purgeProblems = purged?.problems ?? [
+        "Could not read the project name; nothing purged.",
+      ];
+      const purgeFailed = Boolean(options.purge) && purgeProblems.length > 0;
+      if (purgeFailed) process.exitCode = 1;
 
       const cachePruneResult = shouldPruneCache
         ? await pruneBuildCacheWithConsent(cacheUntil, {
@@ -417,8 +460,8 @@ export const downCommand = addProjectOption(
       const stopped = composeFallback
         ? composeFallback.stopped
         : stoppedTilt.map((pid) => `tilt:${pid}`);
-      emit?.({
-        ok: true,
+      const report = {
+        ok: !purgeFailed,
         runtime: "docker",
         idle: false,
         stopped,
@@ -445,6 +488,15 @@ export const downCommand = addProjectOption(
             }
           : {}),
         ...(cachePruneResult ? { prunedCache: cachePruneResult } : {}),
-      });
+      };
+      if (purgeFailed)
+        emit?.(report, [
+          {
+            code: "PURGE_INCOMPLETE",
+            message: purgeProblems.join("; "),
+            suggestions: purged?.suggestions ?? [],
+          },
+        ]);
+      else emit?.(report);
     });
   });

@@ -345,7 +345,7 @@ export const COMMAND_SPECS: readonly CommandSpec[] = [
       {
         flags: "--purge",
         description:
-          "Also drop this checkout's databases and delete this project's Docker volumes, networks and images",
+          "Also drop this checkout's databases and delete this project's Docker volumes, networks and images; asks first unless --yes",
         defaultValue: false,
       },
       {

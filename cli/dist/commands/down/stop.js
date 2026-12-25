@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Flisk Landscape contributors
 // SPDX-License-Identifier: MIT
 import chalk from "chalk";
-import { dropCheckoutDatabases, } from "../../utils/checkout-database-purge.js";
+import { dropCheckoutDatabases, NO_POSTGRES_CONTAINER, POSTGRES_STOPPED, previewCheckoutDatabaseDrop, } from "../../utils/checkout-database-purge.js";
 import { exportCheckoutEnv } from "../../utils/checkout-id.js";
 import { formatBytes, trimColimaAndMeasure } from "../../utils/colima-disk.js";
 import { checkoutDatabaseSuffix } from "../../utils/database-name.js";
@@ -20,7 +20,7 @@ import { promptConfirm } from "../../utils/prompt.js";
 import { buildTiltDownArgs, getTiltfilePath, runTilt } from "../../utils/tilt.js";
 import { pruneSupersededTiltImages } from "../../utils/tilt-images.js";
 import { allStackNames } from "./find.js";
-import { describeArtifacts, projectArtifacts } from "./verify.js";
+import { describeArtifacts, projectArtifacts, withholdSharedVolume, } from "./verify.js";
 /**
  * The failure `down` reports when a `flisk up` supervisor survived SIGKILL: the run is not stopped, so the JSON result
  * is not ok and the exit status is 1 (set by the caller).
@@ -154,6 +154,7 @@ export async function stopTiltStack(projectRoot, options) {
     if (stoppedTilt.length > 0 && !options.json) {
         console.log(chalk.gray(`Stopped tilt up (pid ${stoppedTilt.join(", ")}).`));
     }
+    options.beforeContainersGo?.();
     if (!options.idle && !options.json)
         console.log(chalk.blue("Stopping all tilt resources..."));
     if (!options.idle && options.verbose && !options.json) {
@@ -238,36 +239,145 @@ export function planNetworkPruneOrWarn(projectRoot, json) {
         return undefined;
     }
 }
-/** Delete this checkout's databases and this project's Docker volumes, networks and images for `--purge`; undefined when the project name cannot be read. */
-export function purgeOrWarn(projectRoot, json) {
+/**
+ * Drop this checkout's databases while Postgres still runs (#984), and say so at once: if a later step stops the command,
+ * the user must still learn which data is gone. With `--json` the lines go to stderr.
+ */
+export function dropDatabasesForPurge(projectRoot, json) {
+    let name;
+    try {
+        name = dockerProjectName(projectRoot);
+    }
+    catch {
+        return undefined;
+    }
+    const databases = dropCheckoutDatabases(name, checkoutDatabaseSuffix(projectRoot, { persist: false }));
+    const print = (line) => json ? process.stderr.write(`${line}\n`) : console.log(chalk.gray(line));
+    if (databases.dropped.length > 0) {
+        print(`Dropped ${name} databases of this checkout: ${databases.dropped.join(", ")}`);
+    }
+    for (const kept of databases.kept)
+        print(`Kept database ${kept.name}: ${kept.reason}`);
+    return databases;
+}
+/**
+ * Delete this project's Docker volumes, networks and images for `--purge`, after its databases were dropped; undefined
+ * when the project name cannot be read.
+ */
+export function purgeOrWarn(projectRoot, json, databases) {
     const found = projectArtifacts(projectRoot);
-    if (!found) {
+    if (!found || !databases) {
         if (!json)
             console.log(chalk.yellow("Could not read the project name; nothing purged."));
         return undefined;
     }
-    // Drop logical databases while the shared Postgres container is still running; the volume stays so other
-    // checkouts of this project keep their data (#4698).
-    const databases = dropCheckoutDatabases(found.name, checkoutDatabaseSuffix(projectRoot));
-    const result = removeProjectArtifacts(found.artifacts);
+    const { artifacts, kept: withheld } = withholdSharedVolume(found, databases);
+    const shared = keptForOtherCheckouts(found);
+    const result = removeProjectArtifacts(artifacts);
+    const describe = (kept) => `Kept ${kept.kind.slice(0, -1)} ${kept.name}: ${kept.reason}`;
+    const problems = [
+        ...databases.kept.map((kept) => `Kept database ${kept.name}: ${kept.reason}`),
+        ...result.kept.map(describe),
+    ];
+    const suggestions = [];
+    // Another checkout's data is kept on purpose; not knowing whose it is means the purge did not finish.
+    if (databases.skipped) {
+        if (withheld.length > 0) {
+            problems.push(...withheld.map(describe));
+            suggestions.push("Start Postgres with `flisk up`, then run `flisk down --purge` again", `Or, if no other checkout needs the data: docker volume rm ${withheld.map((kept) => kept.name).join(" ")}`);
+        }
+        else if (found.sharedVolumeProtected || databases.skipped !== NO_POSTGRES_CONTAINER) {
+            problems.push(`Could not drop this checkout's databases: ${databases.skipped}`);
+            suggestions.push("Start Postgres with `flisk up`, then run `flisk down --purge` again");
+        }
+    }
     if (!json) {
-        if (databases.dropped.length > 0) {
-            console.log(chalk.gray(`Dropped ${found.name} databases of this checkout: ${databases.dropped.join(", ")}`));
-        }
-        if (databases.skipped)
-            console.log(chalk.yellow(`Could not drop checkout databases: ${databases.skipped}`));
-        for (const kept of databases.kept) {
-            console.log(chalk.yellow(`Kept database ${kept.name}: ${kept.reason}`));
-        }
         const removed = describeArtifacts(result.removed);
         console.log(removed.length > 0
             ? chalk.gray(`Removed ${countArtifacts(result.removed)} Docker objects of ${found.name}:\n  ${removed.join("\n  ")}`)
-            : chalk.gray(`No volumes, networks or images of ${found.name} are left.`));
-        for (const kept of result.kept) {
-            console.log(chalk.yellow(`Kept ${kept.kind.slice(0, -1)} ${kept.name}: ${kept.reason}`));
+            : withheld.length + shared.length + result.kept.length > 0
+                ? chalk.gray(`No Docker objects of ${found.name} were removed.`)
+                : chalk.gray(`No volumes, networks or images of ${found.name} are left.`));
+        if (!databases.skipped) {
+            for (const kept of [...withheld, ...shared])
+                console.log(chalk.yellow(describe(kept)));
+        }
+        if (problems.length > 0) {
+            console.log(chalk.red(`Purge failed:\n  ${problems.join("\n  ")}`));
+            for (const suggestion of suggestions)
+                console.log(chalk.yellow(`  → ${suggestion}`));
         }
     }
-    return { ...result, databases };
+    return {
+        removed: result.removed,
+        kept: [...withheld, ...shared, ...result.kept],
+        databases,
+        problems,
+        suggestions,
+    };
+}
+function keptForOtherCheckouts(found) {
+    return (found.protectedVolumes ?? []).map((name) => ({
+        kind: "volumes",
+        name,
+        reason: "another checkout of this project uses it",
+    }));
+}
+/** What a purge would delete, asked without changing anything: for `--dry-run` and for the question before the first deletion. */
+export function previewPurge(projectRoot) {
+    const found = projectArtifacts(projectRoot);
+    if (!found)
+        return undefined;
+    const databases = previewCheckoutDatabaseDrop(found.name, checkoutDatabaseSuffix(projectRoot, { persist: false }));
+    // The purge starts a stopped Postgres to look inside, and may then delete the volume, so never promise it stays.
+    const isStopped = databases.skipped === POSTGRES_STOPPED;
+    const { artifacts, kept } = isStopped
+        ? { artifacts: found.artifacts, kept: [] }
+        : withholdSharedVolume(found, databases);
+    const lines = [
+        ...(databases.dropped.length > 0 ? [`databases: ${databases.dropped.join(", ")}`] : []),
+        ...(isStopped
+            ? [
+                "databases: all of this checkout's (Postgres is stopped, so they cannot be listed yet; its volume stays only if another checkout has databases in it)",
+            ]
+            : []),
+        ...describeArtifacts(artifacts),
+    ];
+    return {
+        name: found.name,
+        databases: databases.dropped,
+        artifacts,
+        kept: [...keptForOtherCheckouts(found), ...kept],
+        lines,
+    };
+}
+/**
+ * Ask before `--purge` deletes anything, because none of it can be brought back. Without a terminal, or with `--json`,
+ * there is nobody to ask, so that needs `--yes`. `refused` is the error to report.
+ */
+export async function confirmPurge(preview, options) {
+    const nothingToDelete = preview.lines.length === 0 && preview.kept.length === 0;
+    if (options.yes || nothingToDelete)
+        return { confirmed: true };
+    if (options.json || !process.stdin.isTTY) {
+        return {
+            confirmed: false,
+            refused: new FliskError(`flisk down --purge deletes the data of ${preview.name} for good and needs confirmation. Nothing was stopped or deleted.`, [
+                "Run it in a terminal, or pass --yes: flisk down --purge --yes",
+                "See what it would delete: flisk down --purge --dry-run",
+            ]),
+        };
+    }
+    console.log(chalk.yellow(`This deletes for good:\n  ${preview.lines.join("\n  ")}`));
+    for (const kept of preview.kept) {
+        console.log(chalk.gray(`Would keep ${kept.kind.slice(0, -1)} ${kept.name}: ${kept.reason}`));
+    }
+    try {
+        return { confirmed: await promptConfirm({ message: "Delete it?", initial: false }) };
+    }
+    catch {
+        return { confirmed: false };
+    }
 }
 /**
  * Prune Docker build cache older than `cacheUntil`, with the shared-machine warning and confirmation it needs.

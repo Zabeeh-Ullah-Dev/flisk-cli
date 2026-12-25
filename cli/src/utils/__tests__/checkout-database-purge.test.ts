@@ -6,6 +6,9 @@ import {
   checkoutDatabaseDropPlan,
   dropCheckoutDatabases,
   isSharedPostgresVolume,
+  NO_POSTGRES_CONTAINER,
+  POSTGRES_STOPPED,
+  previewCheckoutDatabaseDrop,
   sharedPostgresContainer,
 } from "../checkout-database-purge.js";
 import type { DockerRun } from "../project-purge.js";
@@ -121,6 +124,36 @@ describe("dropCheckoutDatabases", () => {
     expect(result.skipped).toMatch(/Docker CLI not found on PATH/);
     expect(result.skipped).toMatch(/flisk down --purge/);
     expect(result.dropped).toEqual([]);
+  });
+});
+
+describe("previewCheckoutDatabaseDrop (#984)", () => {
+  const preview = (running: boolean, exists = running) => {
+    const calls: string[][] = [];
+    const result = previewCheckoutDatabaseDrop("my-shop", "", (args) => {
+      calls.push(args);
+      if (args[0] === "ps") {
+        return running || (exists && args.includes("-a")) ? "my_shop_postgres\n" : "";
+      }
+      return "postgres\ntemplate1\nmy_shop_web\nmy_shop_web_abcd1234\n";
+    });
+    return { calls, result };
+  };
+
+  it("tells this checkout's databases from another checkout's and only reads", () => {
+    const { calls, result } = preview(true);
+    expect(result).toMatchObject({ dropped: ["my_shop_web"], others: ["my_shop_web_abcd1234"] });
+    expect(calls.flat().join(" ")).not.toMatch(/DROP|start|stop/);
+  });
+
+  it("does not start a stopped Postgres", () => {
+    const { calls, result } = preview(false, true);
+    expect(result.skipped).toBe(POSTGRES_STOPPED);
+    expect(calls.every(([command]) => command === "ps")).toBe(true);
+  });
+
+  it("says when there is no Postgres", () => {
+    expect(preview(false).result.skipped).toBe(NO_POSTGRES_CONTAINER);
   });
 });
 

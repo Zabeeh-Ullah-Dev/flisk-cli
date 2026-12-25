@@ -12,7 +12,7 @@
   "setup": "sh setup.sh",
   "start": "${FLISK_CMD:-flisk} up shop",
   "stop": "${FLISK_CMD:-flisk} down",
-  "purge": "${FLISK_CMD:-flisk} down --purge --prune-networks",
+  "purge": "${FLISK_CMD:-flisk} down --purge --yes --prune-networks",
   "clean": "${FLISK_CMD:-flisk} down --prune-networks",
   "timeoutSeconds": 900,
   "base": "http://app.flisk.localhost:${BENCH_PORT}",

@@ -1,0 +1,2 @@
+- `flisk down --purge` really deletes a project's Postgres data now. It drops this checkout's databases before it removes Postgres, and deletes the data volume unless another checkout uses it. When it cannot finish, it says why and exits 1 (#984).
+- **Scripts need a change:** `flisk down --purge` asks before it deletes. Without a terminal, or with `--json`, add `--yes`.

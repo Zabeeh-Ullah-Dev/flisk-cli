@@ -37,6 +37,10 @@ export function checkoutDatabaseDropPlan(databases, suffix) {
         return suffix ? name.endsWith(suffix) : !CHECKOUT_SUFFIX.test(name);
     });
 }
+/** `skipped` when there is no Postgres container: harmless only if no data volume was left behind either. */
+export const NO_POSTGRES_CONTAINER = "The shared Postgres container does not exist";
+/** `skipped` in a preview when the container is stopped. The purge itself starts it to look, so this never means "kept". */
+export const POSTGRES_STOPPED = "The shared Postgres container is stopped";
 function lines(text) {
     return text
         .split(/\r?\n/)
@@ -55,28 +59,17 @@ function firstLine(error) {
  * checkout's databases before the container is stopped. A missing or stopped container is a no-op, not a failure.
  */
 export function dropCheckoutDatabases(projectName, suffix, docker = defaultDocker) {
-    const result = { suffix, dropped: [], kept: [] };
+    const result = { suffix, dropped: [], kept: [], others: [] };
     const container = sharedPostgresContainer(projectName);
     const user = toComposeProjectName(projectName);
-    let running;
-    let existing;
-    try {
-        running = lines(docker(["ps", "--filter", `name=^/${container}$`, "--format", "{{.Names}}"]));
-        existing = running.includes(container)
-            ? running
-            : lines(docker(["ps", "-a", "--filter", `name=^/${container}$`, "--format", "{{.Names}}"]));
-    }
-    catch (error) {
-        result.skipped = `Could not ask Docker about ${container}: ${firstLine(error)}`;
-        return result;
-    }
-    if (!existing.includes(container)) {
-        result.skipped = "The shared Postgres container does not exist";
-        return result;
-    }
-    // `flisk down` stops the stack before the purge runs, so the container is normally stopped here. Start it just long
-    // enough to drop this checkout's databases (its volume keeps the other checkouts' data), then stop it again.
-    const startedHere = !running.includes(container);
+    const state = containerState(docker, container);
+    if (typeof state !== "string")
+        return { ...result, skipped: state.error };
+    if (state === "missing")
+        return { ...result, skipped: NO_POSTGRES_CONTAINER };
+    // The purge drops before `tilt down`, so the container normally runs. Start a stopped one just long enough to drop
+    // this checkout's databases (its volume keeps the other checkouts' data), then stop it again.
+    const startedHere = state === "stopped";
     if (startedHere) {
         try {
             docker(["start", container]);
@@ -96,6 +89,47 @@ export function dropCheckoutDatabases(projectName, suffix, docker = defaultDocke
             stopQuietly(docker, container);
     }
     return result;
+}
+/** What {@link dropCheckoutDatabases} would drop, for a preview: it asks a running Postgres and changes nothing. */
+export function previewCheckoutDatabaseDrop(projectName, suffix, docker = defaultDocker) {
+    const result = { suffix, dropped: [], kept: [], others: [] };
+    const container = sharedPostgresContainer(projectName);
+    const state = containerState(docker, container);
+    if (typeof state !== "string")
+        return { ...result, skipped: state.error };
+    if (state === "missing")
+        return { ...result, skipped: NO_POSTGRES_CONTAINER };
+    if (state === "stopped")
+        return { ...result, skipped: POSTGRES_STOPPED };
+    try {
+        const databases = listDatabases(docker, container, toComposeProjectName(projectName));
+        const dropped = checkoutDatabaseDropPlan(databases, suffix);
+        return { ...result, dropped, others: otherDatabases(databases, dropped) };
+    }
+    catch (error) {
+        return {
+            ...result,
+            skipped: `Could not list databases in ${container}: ${firstLine(error)}`,
+        };
+    }
+}
+function containerState(docker, container) {
+    const list = (...flags) => lines(docker(["ps", ...flags, "--filter", `name=^/${container}$`, "--format", "{{.Names}}"]));
+    try {
+        if (list().includes(container))
+            return "running";
+        return list("-a").includes(container) ? "stopped" : "missing";
+    }
+    catch (error) {
+        return { error: `Could not ask Docker about ${container}: ${firstLine(error)}` };
+    }
+}
+function listDatabases(docker, container, user) {
+    const query = "SELECT datname FROM pg_database";
+    return lines(docker(["exec", container, "psql", "-U", user, "-d", "postgres", "-Atc", query]));
+}
+function otherDatabases(databases, own) {
+    return databases.filter((name) => !SYSTEM_DATABASES.has(name) && !own.includes(name));
 }
 function stopQuietly(docker, container) {
     try {
@@ -122,23 +156,15 @@ function waitForPostgres(docker, container, user) {
 function dropInRunningContainer(docker, container, user, suffix, result) {
     let databases;
     try {
-        databases = lines(docker([
-            "exec",
-            container,
-            "psql",
-            "-U",
-            user,
-            "-d",
-            "postgres",
-            "-Atc",
-            "SELECT datname FROM pg_database",
-        ]));
+        databases = listDatabases(docker, container, user);
     }
     catch (error) {
         result.skipped = `Could not list databases in ${container}: ${firstLine(error)}`;
         return;
     }
-    for (const name of checkoutDatabaseDropPlan(databases, suffix)) {
+    const own = checkoutDatabaseDropPlan(databases, suffix);
+    result.others = otherDatabases(databases, own);
+    for (const name of own) {
         // Names come from pg_database; quote them and validate them so no value can add another SQL command.
         if (!/^[A-Za-z0-9_-]+$/.test(name)) {
             result.kept.push({ name, reason: "unexpected database name" });
