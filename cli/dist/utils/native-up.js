@@ -171,7 +171,7 @@ export function nativeUpPreflight(selected, plan) {
         problems.push({
             code: "INVALID_SERVICE_CONFIG",
             message: message.includes("both use port")
-                ? `${message}\nFix: Give each service a different "port" in its service.json (or use flisk resource to assign free ports).`
+                ? `${message}\nFix: Give each service a different "port" in its service.json.`
                 : message,
         });
     }

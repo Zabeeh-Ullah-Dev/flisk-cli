@@ -113,7 +113,7 @@ import {
   replacementForRemovedType,
 } from "../utils/infra-presets.js";
 import { runJsonCommand } from "../utils/json-command.js";
-import { isNativeContainerService } from "../utils/native-container.js";
+import { isNativeContainerService, localProvides } from "../utils/native-container.js";
 import { isPortListening } from "../utils/native-runtime.js";
 import {
   isNativeProject,
@@ -142,6 +142,7 @@ import {
 import { ResourceFilePlan } from "../utils/resource-plan.js";
 import {
   findPortOwner,
+  readPublishedPorts,
   reserveResourcePort,
   resourcePortReservation,
 } from "../utils/resource-port-reservation.js";
@@ -290,6 +291,9 @@ function readServiceJsonPort(path: string): number | undefined {
     return undefined;
   }
 }
+
+/** How many ports after the usual one a second tool of the same kind may move to. */
+const INFRA_PORT_SEARCH = 100;
 
 /** Options an infrastructure framework cannot take: its image listens on a fixed port inside the container. */
 export function assertInfraPresetOptions(
@@ -2622,6 +2626,44 @@ export const resourceCommand = addProjectOption(
         assignedPort = reserved.port;
         releasePortReservation = reserved.release;
       }
+      // A second MySQL in a local-process project gets its own port on this computer: Docker publishes it to the port the image
+      // listens on (#526). In a Docker project nothing publishes the port, so every MySQL keeps the usual one.
+      const infraUiPorts: Record<number, number> = {};
+      if (infraPreset && existingRegistrationPort === undefined && isNativeProject(allResources)) {
+        const usual = assignedPort;
+        const max = usual + INFRA_PORT_SEARCH;
+        const published = readPublishedPorts(projectRoot);
+        let first = usual;
+        while (first < max && (published.has(first) || (await isPortListening(first)))) first++;
+        const reserved = await reserveResourcePort(
+          first,
+          {
+            explicit: false,
+            max,
+            isFree: async (port: number) => !(published.has(port) || (await isPortListening(port))),
+          },
+          resourcePortReservation(projectRoot, { ignorePath: existingServiceJsonPath }),
+        );
+        assignedPort = reserved.port;
+        releasePortReservation = reserved.release;
+        published.add(assignedPort);
+        const uiPorts: readonly number[] =
+          (INFRA_PRESETS[infraPreset] as InfraPreset).uiPorts ?? [];
+        for (const uiPort of uiPorts) {
+          let hostPort = uiPort === usual ? assignedPort : uiPort;
+          while (uiPort !== usual && (published.has(hostPort) || (await isPortListening(hostPort))))
+            hostPort++;
+          published.add(hostPort);
+          infraUiPorts[uiPort] = hostPort;
+        }
+        if (assignedPort !== usual) {
+          console.log(
+            chalk.gray(
+              `Port ${usual} is taken, so ${resourceName} gets port ${assignedPort} on this computer.`,
+            ),
+          );
+        }
+      }
       // Builds the registered manifest from `existingServiceJson`. Run again from a fresh read after the confirmation
       // prompt, so an edit made to service.json while the prompt was open is not overwritten.
       const buildRegisteredServiceJson = (
@@ -2994,6 +3036,7 @@ export const resourceCommand = addProjectOption(
           stackName,
           infraPreset,
           options.image,
+          { port: assignedPort, uiPorts: infraUiPorts },
         );
         plan.text(resolve(fullPath, SERVICE_JSON), `${JSON.stringify(serviceJson, null, 2)}\n`);
         const agentsPath = resolve(fullPath, "AGENTS.md");
@@ -3010,13 +3053,21 @@ export const resourceCommand = addProjectOption(
         console.log(chalk.green(`\n✅ ${preset.description} created.`));
         console.log(chalk.gray(`\nLocation: ${fullPath}`));
         console.log(chalk.gray(`\nServices that list "${resourceName}" in dependsOn get:`));
-        for (const [key, value] of Object.entries(serviceJson.provides as Record<string, string>)) {
+        const provides = isNativeProject(allResources)
+          ? localProvides({
+              name: resourceName,
+              path: fullPath,
+              configPath: resolve(fullPath, SERVICE_JSON),
+              config: serviceJson as DiscoveredResource["config"],
+            })
+          : (serviceJson.provides as Record<string, string>);
+        for (const [key, value] of Object.entries(provides)) {
           console.log(chalk.gray(`  ${key}=${value}`));
         }
         for (const port of preset.uiPorts ?? []) {
           console.log(
             chalk.gray(
-              `\nUI: http://127.0.0.1:${port} (this machine only; change hostPort in extraPorts if the port is taken)`,
+              `\nUI: http://127.0.0.1:${infraUiPorts[port] ?? port} (this machine only; change hostPort in extraPorts if the port is taken)`,
             ),
           );
         }

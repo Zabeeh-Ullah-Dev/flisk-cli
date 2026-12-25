@@ -48,6 +48,23 @@ export function readAssignedPorts(projectRoot: string, ignorePath?: string): Set
   return ports;
 }
 
+/** Every port the project's services publish on this computer in a local-process run: each `port`, and each `extraPorts` entry. */
+export function readPublishedPorts(projectRoot: string): Set<number> {
+  const ports = readAssignedPorts(projectRoot);
+  for (const file of freshServiceManifestPaths(projectRoot)) {
+    try {
+      const { extraPorts } = JSON.parse(readFileSync(file, "utf-8")) as { extraPorts?: unknown };
+      for (const entry of Array.isArray(extraPorts) ? extraPorts : []) {
+        const port = entry?.hostPort ?? entry?.port;
+        if (typeof port === "number") ports.add(port);
+      }
+    } catch {
+      // An unreadable service.json is reported by discovery; it holds no port here.
+    }
+  }
+  return ports;
+}
+
 /** The path of another service.json in the project that uses `port`, or undefined. */
 export function findPortOwner(
   projectRoot: string,

@@ -19,7 +19,9 @@ import {
   dockerRunLine,
   isNativeContainerService,
   isNonHttpNativeContainer,
+  localProvides,
   nativeContainerName,
+  nativeReadinessProbe,
 } from "../native-container.js";
 import { paramsOf } from "../native-service.js";
 import {
@@ -260,7 +262,7 @@ export function planNativeRun(
     const isContainer = isNativeContainerService(resource);
     const healthDisabled = isHealthCheckDisabled(config);
     const rawHealthPath = healthDisabled ? undefined : healthCheckPathOf(config);
-    const rawProbe = readinessProbeOf(config);
+    const rawProbe = nativeReadinessProbe(config as Record<string, unknown>, isContainer);
     // Older worker scaffolds declared a container port even when the local worker never listened.
     const portlessWorker =
       config.appType === "worker" && !isContainer && !rawHealthPath && !rawProbe;
@@ -347,7 +349,9 @@ export function planNativeRun(
     // A dependency's `provides` (a MySQL resource's MYSQL_URL) reaches this service as it reaches a container's generated
     // .env: below its own env and params on a shared name, and the first dependsOn entry wins a shared name.
     for (const dep of dependsOn) {
-      const provides = byName.get(dep)?.config?.provides;
+      const provider = byName.get(dep);
+      const provides =
+        isContainer || !provider ? provider?.config?.provides : localProvides(provider);
       if (!provides || typeof provides !== "object") continue;
       for (const [key, value] of Object.entries(provides)) {
         if (typeof value === "string" && !(key in env)) env[key] = value;

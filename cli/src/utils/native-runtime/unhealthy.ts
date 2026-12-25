@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 import type { DiscoveredResource, ServiceRuntimeState } from "../../types/index.js";
 import { dependsOnOf } from "../dependency-graph.js";
-import { healthCheckPathOf, isHealthCheckDisabled, readinessProbeOf } from "../service-manifest.js";
+import { isNativeContainerService, nativeReadinessProbe } from "../native-container.js";
+import { healthCheckPathOf, isHealthCheckDisabled } from "../service-manifest.js";
 import { type UnhealthyService, unhealthyServiceNames } from "../status-groups.js";
 import { localUrl } from "./plan.js";
 import type { NativeRunState } from "./state.js";
@@ -21,11 +22,15 @@ import type { NativeRunState } from "./state.js";
  * it stays alive a moment).
  */
 function pendingReason(
-  config: DiscoveredResource["config"],
+  resource: DiscoveredResource | undefined,
   port: number | undefined,
 ): string | undefined {
-  if (isHealthCheckDisabled(config)) return undefined;
-  const probe = readinessProbeOf(config);
+  const config = resource?.config;
+  if (!resource || isHealthCheckDisabled(config)) return undefined;
+  const probe = nativeReadinessProbe(
+    (config ?? {}) as Record<string, unknown>,
+    isNativeContainerService(resource),
+  );
   if (probe?.kind === "port") return `nothing listening on port ${probe.port}`;
   if (probe?.kind === "command") {
     return `healthCheck.command has not exited 0: ${probe.command.join(" ")}`;
@@ -63,7 +68,7 @@ export function nativeUnhealthyServices(
         : dependsOnOf(config).filter((dep) => states[dep]?.status !== "ready");
       reason = waitingFor.length > 0 ? `waiting for ${waitingFor.join(", ")}` : "waiting to start";
     } else if (state?.status === "pending" && state.reason === "starting") {
-      reason = pendingReason(config, record?.port ?? config?.port) ?? reason;
+      reason = pendingReason(byName.get(name), record?.port ?? config?.port) ?? reason;
     }
     const entry: UnhealthyService = {
       name,

@@ -478,6 +478,10 @@ routed through Traefik.
 `--image` replaces the pinned image (`--image redis:8-alpine`); `--port` is refused, because the image listens on its own port.
 The NATS here is its own container with JetStream on its volume, not the platform NATS.
 
+In a project that runs as local processes, `port` in `service.json` is the port on your computer, and Docker publishes it to the
+port the image listens on. A second MySQL gets the next free one (3307), and the local services that list it in `dependsOn` get
+`MYSQL_URL=mysql://root:flisk@127.0.0.1:3307/app`. You can also change `port` yourself.
+
 ### Web UIs
 
 A framework with a UI publishes it on `127.0.0.1` only (`extraPorts`, so this machine and nothing else on the network):

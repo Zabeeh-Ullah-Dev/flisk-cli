@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { makeResource } from "../../../test-support/index.js";
 import type { DiscoveredResource, ServiceRuntimeState } from "../../../types/index.js";
+import { createInfraServiceJson } from "../../infra-presets.js";
 import type { NativeRunState } from "../state.js";
 import { nativeUnhealthyServices } from "../unhealthy.js";
 
@@ -97,6 +98,16 @@ describe("nativeUnhealthyServices", () => {
       ["db", "nothing listening on port 5432", true],
       ["worker", "waiting for db", true],
     ]);
+  });
+
+  it("names the published port of a container that moved, not the one inside it (#527)", () => {
+    const mail = createInfraServiceJson("mail2", "main", "mailpit", undefined, { port: 1026 });
+    const report = nativeUnhealthyServices(
+      [makeResource("mail2", "bring-your-own", mail)],
+      states({ mail2: { status: "pending", reason: "starting" } }),
+      run({ mail2: { pid: process.pid, port: 1026, ready: false } }),
+    );
+    expect(report[0]?.reason).toBe("nothing listening on port 1026");
   });
 
   it("keeps an error state's own reason and readiness probes of other kinds", () => {

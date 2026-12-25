@@ -3,6 +3,7 @@
 import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createTempDir, makeResource } from "../../../test-support/index.js";
+import { createInfraServiceJson } from "../../infra-presets.js";
 import {
   dependencyWaves,
   detachesServices,
@@ -190,6 +191,39 @@ describe("planNativeRun", () => {
     const api = plan.services.find((s) => s.name === "api");
     expect(api?.env.MYSQL_URL).toBe("mysql://root:flisk@mysql:3306/app");
     expect(api?.env.SHARED).toBe("from env");
+  });
+
+  it("gives a local service the address a moved catalog tool really has on this computer (#527)", () => {
+    const tool = (name: string, framework: "mysql" | "mailpit" | "qdrant", port: number, ui = {}) =>
+      makeResource(name, "bring-your-own", {
+        ...createInfraServiceJson(name, "main", framework, undefined, { port, uiPorts: ui }),
+      });
+    const plan = planNativeRun(
+      [
+        tool("mydb", "mysql", 3307),
+        tool("mail", "mailpit", 1026, { 8025: 8026 }),
+        tool("vectors", "qdrant", 6334, { 6333: 6334 }),
+        makeResource("api", "backend", {
+          command: "node s.js",
+          port: 4100,
+          dependsOn: ["mydb", "mail", "vectors"],
+        }),
+      ],
+      {},
+    );
+    expect(plan.errors).toEqual([]);
+    const service = (name: string) => plan.services.find((s) => s.name === name);
+    expect(service("api")?.env).toMatchObject({
+      MYSQL_URL: "mysql://root:flisk@127.0.0.1:3307/app",
+      SMTP_URL: "smtp://127.0.0.1:1026",
+      SMTP_HOST: "127.0.0.1",
+      SMTP_PORT: "1026",
+      MAILPIT_API_URL: "http://127.0.0.1:8026",
+      QDRANT_URL: "http://127.0.0.1:6334",
+    });
+    expect(service("mydb")?.url).toBe("localhost:3307");
+    // The probe is opened from this computer, so it must try the published port.
+    expect(service("mail")?.readiness).toEqual({ kind: "port", port: 1026 });
   });
 
   it("passes params to a command service literally, below env and the generated values", () => {

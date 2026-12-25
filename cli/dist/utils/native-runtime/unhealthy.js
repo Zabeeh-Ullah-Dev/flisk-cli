@@ -1,5 +1,6 @@
 import { dependsOnOf } from "../dependency-graph.js";
-import { healthCheckPathOf, isHealthCheckDisabled, readinessProbeOf } from "../service-manifest.js";
+import { isNativeContainerService, nativeReadinessProbe } from "../native-container.js";
+import { healthCheckPathOf, isHealthCheckDisabled } from "../service-manifest.js";
 import { unhealthyServiceNames } from "../status-groups.js";
 import { localUrl } from "./plan.js";
 /**
@@ -14,10 +15,11 @@ import { localUrl } from "./plan.js";
  * nothing more specific than "still starting" can be said (a service with no readiness signal is ready once
  * it stays alive a moment).
  */
-function pendingReason(config, port) {
-    if (isHealthCheckDisabled(config))
+function pendingReason(resource, port) {
+    const config = resource?.config;
+    if (!resource || isHealthCheckDisabled(config))
         return undefined;
-    const probe = readinessProbeOf(config);
+    const probe = nativeReadinessProbe((config ?? {}), isNativeContainerService(resource));
     if (probe?.kind === "port")
         return `nothing listening on port ${probe.port}`;
     if (probe?.kind === "command") {
@@ -52,7 +54,7 @@ export function nativeUnhealthyServices(resources, states, run) {
             reason = waitingFor.length > 0 ? `waiting for ${waitingFor.join(", ")}` : "waiting to start";
         }
         else if (state?.status === "pending" && state.reason === "starting") {
-            reason = pendingReason(config, record?.port ?? config?.port) ?? reason;
+            reason = pendingReason(byName.get(name), record?.port ?? config?.port) ?? reason;
         }
         const entry = {
             name,

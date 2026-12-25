@@ -9,11 +9,11 @@ import { expandEnvValue } from "../env-expand.js";
 import { parseEnv } from "../env-validator.js";
 import { FliskError } from "../errors.js";
 import { getMigratorOutputPath, resolveMigratorOutputsInEnv, validateMigratorOutputReferences, } from "../migrator-output.js";
-import { dockerRunArgs, dockerRunLine, isNativeContainerService, isNonHttpNativeContainer, nativeContainerName, } from "../native-container.js";
+import { dockerRunArgs, dockerRunLine, isNativeContainerService, isNonHttpNativeContainer, localProvides, nativeContainerName, nativeReadinessProbe, } from "../native-container.js";
 import { paramsOf } from "../native-service.js";
 import { hasLocalBin, pendingInstall, programsForServiceCommand, } from "../package-script-programs.js";
 import { findProjectRoot } from "../paths.js";
-import { healthCheckPathOf, isHealthCheckDisabled, isHealthCheckOptional, parseHealthCheckConfig, readinessProbeOf, } from "../service-manifest.js";
+import { healthCheckPathOf, isHealthCheckDisabled, isHealthCheckOptional, parseHealthCheckConfig, } from "../service-manifest.js";
 import { findOnPath } from "../which.js";
 import { leadingProgram, pathHasRelativeEntry } from "./preflight.js";
 /**
@@ -162,7 +162,7 @@ export function planNativeRun(selected, vars = process.env, projectRoot, project
         const isContainer = isNativeContainerService(resource);
         const healthDisabled = isHealthCheckDisabled(config);
         const rawHealthPath = healthDisabled ? undefined : healthCheckPathOf(config);
-        const rawProbe = readinessProbeOf(config);
+        const rawProbe = nativeReadinessProbe(config, isContainer);
         // Older worker scaffolds declared a container port even when the local worker never listened.
         const portlessWorker = config.appType === "worker" && !isContainer && !rawHealthPath && !rawProbe;
         const port = !portlessWorker && typeof config.port === "number" ? config.port : undefined;
@@ -252,7 +252,8 @@ export function planNativeRun(selected, vars = process.env, projectRoot, project
         // A dependency's `provides` (a MySQL resource's MYSQL_URL) reaches this service as it reaches a container's generated
         // .env: below its own env and params on a shared name, and the first dependsOn entry wins a shared name.
         for (const dep of dependsOn) {
-            const provides = byName.get(dep)?.config?.provides;
+            const provider = byName.get(dep);
+            const provides = isContainer || !provider ? provider?.config?.provides : localProvides(provider);
             if (!provides || typeof provides !== "object")
                 continue;
             for (const [key, value] of Object.entries(provides)) {

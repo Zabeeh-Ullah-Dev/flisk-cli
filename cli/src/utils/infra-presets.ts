@@ -289,12 +289,16 @@ export function defaultFrameworkOfType(type: string): string | undefined {
   return isPresetResourceType(type) ? PRESET_RESOURCE_TYPES[type].default : undefined;
 }
 
-/** The service.json of an infrastructure preset. `image` replaces the pinned image (for example redis:8-alpine). */
+/**
+ * The service.json of an infrastructure preset. `image` replaces the pinned image (for example redis:8-alpine). `ports` are the
+ * ports on this computer when the usual ones are taken (local-process projects only): `port`, and one per `uiPorts` entry.
+ */
 export function createInfraServiceJson(
   name: string,
   stack: string,
   framework: InfraFramework,
   image?: string,
+  ports: { port?: number; uiPorts?: Readonly<Record<number, number>> } = {},
 ): Record<string, unknown> {
   const preset: InfraPreset = INFRA_PRESETS[framework];
   return {
@@ -304,7 +308,7 @@ export function createInfraServiceJson(
     appType: "bring-your-own",
     framework,
     stack,
-    port: preset.port,
+    port: ports.port ?? preset.port,
     image: image ?? preset.image,
     exposeViaProxy: false,
     healthCheck: preset.healthCheck,
@@ -318,7 +322,14 @@ export function createInfraServiceJson(
           },
         }
       : {}),
-    ...(preset.uiPorts ? { extraPorts: preset.uiPorts.map((port) => ({ port })) } : {}),
+    ...(preset.uiPorts
+      ? {
+          extraPorts: preset.uiPorts.map((port) => {
+            const hostPort = ports.uiPorts?.[port] ?? port;
+            return hostPort === port ? { port } : { port, hostPort };
+          }),
+        }
+      : {}),
     ...(preset.dataPath ? { volumes: [{ source: `${name}-data`, target: preset.dataPath }] } : {}),
     ...(preset.params ? { params: { ...preset.params } } : {}),
     provides: Object.fromEntries(
