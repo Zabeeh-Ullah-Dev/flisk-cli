@@ -1,7 +1,9 @@
 // Copyright (c) 2026 Flisk Landscape contributors
 // SPDX-License-Identifier: MIT
 import { execFile, execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { promisify } from "node:util";
+import { isProcessAlive } from "./project-lock.js";
 const run = (command, args) => execFileSync(command, args, { encoding: "utf-8", stdio: "pipe", windowsHide: true });
 // Unlike `run`, this lets the independent `down` probes overlap instead of blocking the event loop (#4173).
 const execFileAsync = promisify(execFile);
@@ -176,13 +178,36 @@ export function stopProjectTiltUp(tiltfilePath, platform = process.platform, com
     }
     return pids;
 }
-/** Wait (up to `timeoutMs`) for the `tilt up` processes to exit after TERM, so `tilt down` does not race a live Tilt. */
-export async function waitForTiltUpExit(tiltfilePath, timeoutMs = 8000, findPids = findProjectTiltUpPids) {
+/**
+ * True while the process runs, without starting another process. On Linux a zombie counts as gone: `kill(pid, 0)` still
+ * succeeds for it, and in a container without an init nothing ever reaps it.
+ */
+function isRunning(pid) {
+    if (!isProcessAlive(pid))
+        return false;
+    if (process.platform !== "linux")
+        return true;
+    try {
+        const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+        // The state follows the command name, which is in parentheses and may itself contain spaces or parentheses.
+        return !/^[ZX]/.test(stat.slice(stat.lastIndexOf(")") + 2));
+    }
+    catch {
+        return isProcessAlive(pid);
+    }
+}
+const TILT_EXIT_POLL_MS = 50;
+/**
+ * Wait (up to `timeoutMs`) for the `tilt up` processes that {@link stopProjectTiltUp} stopped to exit, so `tilt down` does
+ * not race a live Tilt. It asks the system about those pids only: listing every process on each look cost up to 32 `ps`
+ * runs per `flisk down` (#868).
+ */
+export async function waitForTiltUpExit(pids, timeoutMs = 8000, isAlive = isRunning) {
     const deadline = Date.now() + timeoutMs;
-    while (findPids(tiltfilePath).length > 0) {
+    while (pids.some((pid) => isAlive(pid))) {
         if (Date.now() >= deadline)
             return false;
-        await new Promise((resolve) => setTimeout(resolve, 250));
+        await new Promise((resolve) => setTimeout(resolve, TILT_EXIT_POLL_MS));
     }
     return true;
 }

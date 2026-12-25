@@ -1,5 +1,7 @@
 // Copyright (c) 2026 Flisk Landscape contributors
 // SPDX-License-Identifier: MIT
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { describe, expect, it, vi } from "vitest";
 import {
   findProjectTiltUpPids,
@@ -123,14 +125,44 @@ describe("findProjectTiltUpPids and stopProjectTiltUp", () => {
   });
 });
 
-describe("waitForTiltUpExit", () => {
-  it("resolves true immediately when no pids exist initially", async () => {
-    expect(await waitForTiltUpExit(TILTFILE, 5000, () => [])).toBe(true);
+describe("waitForTiltUpExit (#868)", () => {
+  it("resolves true at once without pids", async () => {
+    expect(await waitForTiltUpExit([])).toBe(true);
   });
 
-  it("resolves true once the processes are gone and false on timeout", async () => {
-    const seq = [[1], [1], []];
-    expect(await waitForTiltUpExit(TILTFILE, 5000, () => seq.shift() ?? [])).toBe(true);
-    expect(await waitForTiltUpExit(TILTFILE, 300, () => [1])).toBe(false);
+  it("asks only about the given pids, and resolves false when one outlives the timeout", async () => {
+    const answers = [true, true, false];
+    const isAlive = vi.fn((_pid: number) => answers.shift() ?? false);
+    expect(await waitForTiltUpExit([41], 5000, isAlive)).toBe(true);
+    expect(isAlive.mock.calls).toEqual([[41], [41], [41]]);
+    expect(await waitForTiltUpExit([41, 42], 120, (pid) => pid === 42)).toBe(false);
+  });
+
+  it("waits for a real process and returns soon after it exits", async () => {
+    const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 400)"], { stdio: "ignore" });
+    let exitedAt = 0;
+    child.once("exit", () => {
+      exitedAt = Date.now();
+    });
+    expect(await waitForTiltUpExit([child.pid as number])).toBe(true);
+    const returnedAt = Date.now();
+    await vi.waitFor(() => expect(exitedAt).toBeGreaterThan(0));
+    // Generous for a busy machine: the poll itself is 50 ms.
+    expect(returnedAt - exitedAt).toBeLessThan(1000);
+  });
+
+  // The shell starts a child, then becomes `sleep`, which never reaps it: the child stays a zombie.
+  it.runIf(process.platform === "linux")("counts a zombie as gone", async () => {
+    const parent = spawn("sh", ["-c", "sleep 0.1 & echo $!; exec sleep 30"], {
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    try {
+      const [chunk] = (await once(parent.stdout, "data")) as [Buffer];
+      const zombie = Number(chunk.toString().trim());
+      expect(await waitForTiltUpExit([zombie], 4000)).toBe(true);
+      expect(() => process.kill(zombie, 0)).not.toThrow();
+    } finally {
+      parent.kill("SIGKILL");
+    }
   });
 });
