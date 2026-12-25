@@ -87,6 +87,8 @@ describe("doctor environment contract", () => {
       const current = await checkBun(async () => "1.2.0");
       expect(old.didPass).toBe(false);
       expect(old.message).toContain("below the required 1.2.0 floor");
+      // npm 12 blocks install scripts by default, and Bun does not run without its own.
+      expect(old.fix).toContain("npm install -g --allow-scripts=bun bun@latest");
       expect(current.didPass).toBe(true);
     } finally {
       process.chdir(originalCwd);
