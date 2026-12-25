@@ -146,6 +146,31 @@ describe("discoverServiceManifestPaths with discovery.paths", () => {
     }
   });
 
+  it("reports a service.json stranded in a skipped folder with the real reason (#1009)", () => {
+    writeDiscoveryPaths(["services/*/*", "vendor/*"]);
+    const stranded = join(root, "services", "main", "docs", "service.json");
+    mkdirSync(dirname(stranded), { recursive: true });
+    writeFileSync(
+      stranded,
+      JSON.stringify({ appName: "docs", appType: "database", stack: "main" }),
+    );
+    const vendored = join(root, "vendor", "billing", "service.json");
+    mkdirSync(dirname(vendored), { recursive: true });
+    writeFileSync(
+      vendored,
+      JSON.stringify({ appName: "billing", appType: "backend", stack: "main" }),
+    );
+
+    const { resources, problems } = discoverResourcesWithProblems(root);
+
+    // The vendor service discovery.paths names is still discovered, with no problem.
+    expect(resources.map((resource) => resource.name)).toEqual(["billing"]);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]?.path).toBe(stranded);
+    expect(problems[0]?.reason).toContain("discovery skips any folder named docs");
+    expect(problems[0]?.reason).not.toContain("discovery.paths");
+  });
+
   it("ignores an invalid discovery configuration without warning", () => {
     mkdirSync(join(root, ".flisk"), { recursive: true });
     writeFileSync(join(root, ".flisk", "project.json"), "{ invalid-json");

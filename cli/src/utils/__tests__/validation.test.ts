@@ -97,6 +97,24 @@ describe("names discovery skips", () => {
     expect(validateResourceName("docs-site")).toEqual({ valid: true });
     expect(validateResourceName("api-tests")).toEqual({ valid: true });
   });
+
+  // A stack folder with a skipped name strands every resource under it the same way (#1009).
+  it.each(["docs", "test", "tests", "vendor", "target"])("rejects %s as a stack name", (name) => {
+    const result = validateStackName(name);
+    expect(result.valid).toBe(false);
+    expect(result.error).toContain(`Stack name "${name}"`);
+    expect(result.error).toContain("discovery skips any folder named");
+    expect(result.error).toContain("Pick another name");
+  });
+
+  it.each(kebabSkipped)("refuses %s as a stack name", (name) => {
+    expect(validateStackName(name).valid, name).toBe(false);
+  });
+
+  it("still accepts a stack name that only contains a skipped name", () => {
+    expect(validateStackName("docs-site")).toEqual({ valid: true });
+    expect(validateStackName("vendor-api")).toEqual({ valid: true });
+  });
 });
 
 describe("names hidden by the generated .tiltignore", () => {
