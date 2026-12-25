@@ -172,11 +172,13 @@ export async function runChecks(
       const args = buildSampleArguments(tool.inputSchema);
       const call = await probe.rpc("tools/call", { name: toolNames[index], arguments: args });
       const result = asObject(call.message?.result);
+      // MCP requires a content array, but allows it to be empty (a search with no matches, or a tool
+      // that puts its answer in structuredContent). Only a missing array fails.
+      const hasContent = Array.isArray(result.content);
       const content = asArray(result.content);
       const text = String(asObject(content[0]).text ?? "");
       const rpcError = call.message?.error;
-      const passed =
-        call.status === 200 && !rpcError && result.isError !== true && content.length > 0;
+      const passed = call.status === 200 && !rpcError && result.isError !== true && hasContent;
       // A tool with required properties gets generated sample values, and a server may reject them
       // (an address check, a licence key). That is the sample's fault, not the server's: name the
       // sample and skip the call, so the report and the exit code still describe real server
@@ -197,7 +199,7 @@ export async function runChecks(
         add(
           `tools/call ${toolNames[index]}`,
           passed,
-          `${statusText(call)}, arguments ${JSON.stringify(args)}, ${rpcError ? `error ${JSON.stringify(rpcError)}` : `isError ${String(result.isError ?? false)}, text ${text}`}`,
+          `${statusText(call)}, arguments ${JSON.stringify(args)}, ${rpcError ? `error ${JSON.stringify(rpcError)}` : `isError ${String(result.isError ?? false)}, ${hasContent ? `text ${text}` : "no content array in the result (MCP requires a content array, possibly empty)"}`}`,
         );
       }
     }
