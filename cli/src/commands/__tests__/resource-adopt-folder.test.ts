@@ -83,9 +83,9 @@ describe("--register-existing on a folder without service.json (#320)", () => {
     expect(folder(root)).toEqual(OWN_FILES);
   });
 
-  it("uses --port instead of the port in the script, and the start script when there is no dev", async () => {
+  it("uses --port when the script names none, and the start script when there is no dev", async () => {
     const root = project({
-      "legacy/api/package.json": JSON.stringify({ scripts: { start: "node server.js -p 5055" } }),
+      "legacy/api/package.json": JSON.stringify({ scripts: { start: "node server.js" } }),
     });
     expect((await register(root, ["--port", "4066"])).status ?? 0).toBe(0);
     expect(JSON.parse(folder(root)["legacy/api/service.json"] ?? "")).toMatchObject({
@@ -132,6 +132,7 @@ describe("--register-existing on a folder without service.json (#320)", () => {
       [],
       "is already used by",
     ],
+    ["a --port the script contradicts", OWN_FILES, {}, ["--port", "4066"], "sets port 5055"],
     ["--feature", OWN_FILES, {}, ["--feature", "drizzle"], "--feature drizzle does not apply"],
     ["--language", OWN_FILES, {}, ["--language", "bun"], "--language does not apply"],
     ["--runtime", OWN_FILES, {}, ["--type", "agent", "--runtime", "custom"], "--runtime does not"],

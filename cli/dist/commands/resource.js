@@ -1606,8 +1606,11 @@ export const resourceCommand = addProjectOption(addResourceListHint(addYesOption
             isLocalWorker = resourceType === "worker";
         }
         // The user's program already listens on the port in its script, so that port is kept even outside the range Flisk picks from.
-        const adoptedPort = isLocalWorker || options.port !== undefined ? undefined : adoptedStart?.port;
+        const adoptedPort = isLocalWorker ? undefined : adoptedStart?.port;
         if (adoptedPort !== undefined) {
+            if (options.port !== undefined && Number(options.port) !== adoptedPort) {
+                throw new FliskError(`The script of ${finalResourcePath} sets port ${adoptedPort}, so --port ${options.port} would not move it. Nothing was written.`, ["Drop --port, or change the port in the script first"]);
+            }
             const owner = findPortOwner(projectRoot, adoptedPort, fullPath);
             if (owner) {
                 throw new FliskError(`Port ${adoptedPort} in the script of ${finalResourcePath} is already used by ${owner}. Nothing was written.`, ["Change one of the two ports, then run this again."]);
