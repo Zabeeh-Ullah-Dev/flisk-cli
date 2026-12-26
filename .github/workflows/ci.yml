@@ -233,7 +233,7 @@ jobs:
             echo "Add a sign-off with: git commit --amend -s (or git rebase --signoff $BASE_SHA)"
             exit 1
           fi
-      - uses: trufflesecurity/trufflehog@1b6c76a75e7c73c7b84fab503cc15fe4d3b1a821 # v3.100.2
+      - uses: trufflesecurity/trufflehog@3dc82c45120c916f3c5bbc5d56f4a75bbb70cb47 # v3.101.0
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         with:
           base: ${{ github.event.pull_request.base.sha }}
