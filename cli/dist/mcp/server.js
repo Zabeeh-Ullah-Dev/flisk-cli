@@ -123,6 +123,10 @@ export function createMcpServer(allTools, info, policy) {
         if (message.jsonrpc !== "2.0" || typeof message.method !== "string") {
             return isNotification ? null : fail(message.id, ERROR.invalidRequest, "Invalid request");
         }
+        // Notifications never get a reply or run a request handler. Cancellation is the
+        // one supported notification with a side effect.
+        if (isNotification && message.method !== "notifications/cancelled")
+            return null;
         switch (message.method) {
             case "initialize": {
                 const requested = String(message.params?.protocolVersion ?? "");

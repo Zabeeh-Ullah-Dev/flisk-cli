@@ -1,0 +1,1 @@
+- `flisk mcp` no longer replies to JSON-RPC notifications or runs tools called without a request id (#1365).

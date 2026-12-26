@@ -69,6 +69,36 @@ describe("mcp server", () => {
   it("sends no reply to notifications", async () => {
     expect(await call({ jsonrpc: "2.0", method: "notifications/initialized" })).toBeNull();
   });
+  it.each(["initialize", "ping", "tools/list"])(
+    "ignores %s messages without an id",
+    async (method) => {
+      expect(await call({ jsonrpc: "2.0", method })).toBeNull();
+    },
+  );
+  it("ignores tools/call notifications without invoking the handler", async () => {
+    let runs = 0;
+    const counted = createMcpServer(
+      [
+        {
+          ...echo,
+          handler: async () => {
+            runs++;
+            return { data: { runs }, isError: false };
+          },
+        },
+      ],
+      { name: "flisk", version: "1.0.0" },
+    );
+    const message = { jsonrpc: "2.0", method: "tools/call", params: { name: "echo" } };
+    const notification = await counted.handleLine(JSON.stringify(message));
+    expect(runs).toBe(0);
+    expect(notification).toBeNull();
+    const response = JSON.parse(
+      (await counted.handleLine(JSON.stringify({ ...message, id: 0 }))) as string,
+    );
+    expect(response).toMatchObject({ id: 0, result: { structuredContent: { runs: 1 } } });
+    expect(runs).toBe(1);
+  });
   it("answers ping and lists tools without their handlers", async () => {
     expect((await call({ jsonrpc: "2.0", id: 2, method: "ping" })).result).toEqual({});
     const list = await call({ jsonrpc: "2.0", id: 3, method: "tools/list" });
