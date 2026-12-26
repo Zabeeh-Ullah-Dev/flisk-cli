@@ -25,6 +25,8 @@ B would hide services that people run today.
 
 Option A. The outer project stops at a folder with its own `.flisk/project.json`, unless `discovery.paths` names that folder. The CLI and the Tilt side follow the same rule.
 
+A folder that `repos` in `.flisk/project.json` clones into also stays part of the outer project. A service repository is often a Flisk project of its own ([layout C](../layout.md#layout-c-multi-repository-project-with-declared-service-repos-repos-in-fliskprojectjson)). This was found while implementing the ADR.
+
 ## Consequences
 
 - Someone who relied on the outer project starting the inner one has to name the folder in `discovery.paths`. The changelog says so.

@@ -144,3 +144,23 @@ def test_a_wildcard_does_not_reopen_a_skipped_folder(tmp_path, portable):
     result = _run(project, portable)
 
     assert _relative(result["found"]) == [normal]
+
+
+@pytest.mark.parametrize("portable", [False, True])
+def test_a_nested_project_is_not_part_of_this_one(tmp_path, portable):
+    project = tmp_path / "proj"
+    _write_config(project, ["services/*/*", "named/*"])
+    config = json.loads((project / ".flisk" / "project.json").read_text())
+    config["repos"] = [{"url": "git@example.com:acme/orders.git", "dir": "services/shop/orders"}]
+    (project / ".flisk" / "project.json").write_text(json.dumps(config))
+    normal = _manifest(project, "services", "product", "api")
+    _manifest(project, "swarm", "worker")
+    named = _manifest(project, "named", "worker")
+    declared = _manifest(project, "services", "shop", "orders")
+    for nested in ["swarm", "named", "services/shop/orders"]:
+        (project / nested / ".flisk").mkdir()
+        (project / nested / ".flisk" / "project.json").write_text("{}")
+
+    result = _run(project, portable)
+
+    assert _relative(result["found"]) == sorted([declared, named, normal])

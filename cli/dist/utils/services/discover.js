@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { dirname, join } from "node:path";
 import { SERVICE_JSON, SKIP_DIRECTORIES } from "../constants.js";
 import { declaredDependsOn } from "../dependency-graph.js";
-import { isPathDiscovered, namesDirectoryLiterally, readDiscoveryPaths, } from "../discovery-paths.js";
+import { isNestedProject, isPathDiscovered, namesDirectoryLiterally, readDiscoveryPaths, } from "../discovery-paths.js";
 import { errorFactories, FliskError } from "../errors.js";
 import { declaresCommand, validateNativeServiceFields } from "../native-service.js";
 import { findProjectRoot } from "../paths.js";
@@ -60,6 +60,8 @@ function walkServiceJsonFiles(projectRoot, dir, dirSegments, discoveryPaths, max
                 }
                 continue;
             }
+            if (isNestedProject(projectRoot, childSegments, discoveryPaths))
+                continue;
             const child = walkServiceJsonFiles(projectRoot, fullPath, childSegments, discoveryPaths, maxDepth);
             results.push(...child.paths);
             problems.push(...child.problems);
