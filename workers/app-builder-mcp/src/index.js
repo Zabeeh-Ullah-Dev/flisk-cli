@@ -1,6 +1,8 @@
 // Build Me an App MCP: a remote, read-only, keyless MCP server at https://build.flisk.si/mcp for the Claude directory.
 // Say what app you want, get a plain-words plan and the commands to run it on your own computer. No storage, no model.
-import { APPLE_TOUCH_PNG_BASE64, FAVICON_ICO_BASE64, ICON_512_PNG_BASE64, ICON_SVG } from "./icons.js";
+// Both delivered from flisk-sh/flisk-emoji: never edit them here.
+import { FAVICON_ICO_BASE64, ICON_SVG, TOUCH_PNG_BASE64 } from "./icon.js";
+import { ICON_512_PNG_BASE64 } from "./icon-512.js";
 import { MAX_BODY_BYTES, overLimit } from "./limits.js";
 import { appBuilderMcpRoute } from "./mcp.js";
 import { withSecurityHeaders } from "./security-headers.js";
@@ -17,7 +19,9 @@ const PAGE = `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Flisk Build: make an app from plain words</title>
 <meta name="description" content="Tell your AI what app you want. It plans the parts and gives you the exact commands to build and run it on your own computer.">
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="https://flisk.si/assets/fonts/flisk-sans.css?v=1">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -119,7 +123,7 @@ setInterval(()=>{t.placeholder="Ask Flisk to create "+w[++i%w.length]},2800);
 
 const STATIC = {
   "/favicon.ico": ["image/x-icon", bytesOf(FAVICON_ICO_BASE64)],
-  "/apple-touch-icon.png": ["image/png", bytesOf(APPLE_TOUCH_PNG_BASE64)],
+  "/apple-touch-icon.png": ["image/png", bytesOf(TOUCH_PNG_BASE64)],
   "/icon-512.png": ["image/png", bytesOf(ICON_512_PNG_BASE64)],
   "/icon.svg": ["image/svg+xml", ICON_SVG],
   "/robots.txt": ["text/plain; charset=utf-8", "User-agent: *\nAllow: /\n"],
