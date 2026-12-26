@@ -1,0 +1,1 @@
+- While `flisk up` or `flisk wait` waits for unhealthy containers, it asks Docker at most twice every 2 seconds, not twice per container, and no longer blocks the progress output meanwhile (#869).

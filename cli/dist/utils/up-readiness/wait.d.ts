@@ -23,6 +23,6 @@ export declare function waitForTiltResourcesReady(port: number, options?: {
     now?: () => number;
     /** Waits between probes; inject it so a test can advance a fake clock instead of a real timer. */
     sleep?: (ms: number) => Promise<void>;
-    /** Whether a running service's health command cannot run at all (see `healthProbeCannotRun`). Asks Docker unless `fetchJson` is injected. */
-    probeCannotRun?: (service: string) => boolean;
+    /** Which of these unhealthy services have a health command that cannot run at all (see `createProbeCheck`). Asks Docker unless `fetchJson` is injected. */
+    checkProbes?: (services: readonly string[]) => Promise<ReadonlySet<string>>;
 }): Promise<ReadinessResult>;

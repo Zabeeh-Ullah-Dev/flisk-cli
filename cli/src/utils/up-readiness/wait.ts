@@ -3,13 +3,14 @@
 
 import { getDeferredResourceNames } from "../doctor-runtime.js";
 import {
+  createProbeCheck,
   evaluateTiltReadiness,
   findBuildingResourceNames,
   findPendingResourceNames,
   getDisabledHealthResourceNames,
   getOptionalHealthResourceNames,
-  healthProbeCannotRun,
   type ReadinessResult,
+  unhealthyServiceNames,
 } from "./evaluate.js";
 import { formatTail, tiltGetUiResources, tiltResourceLogs } from "./format.js";
 import {
@@ -71,8 +72,8 @@ export async function waitForTiltResourcesReady(
     now?: () => number;
     /** Waits between probes; inject it so a test can advance a fake clock instead of a real timer. */
     sleep?: (ms: number) => Promise<void>;
-    /** Whether a running service's health command cannot run at all (see `healthProbeCannotRun`). Asks Docker unless `fetchJson` is injected. */
-    probeCannotRun?: (service: string) => boolean;
+    /** Which of these unhealthy services have a health command that cannot run at all (see `createProbeCheck`). Asks Docker unless `fetchJson` is injected. */
+    checkProbes?: (services: readonly string[]) => Promise<ReadonlySet<string>>;
   } = {},
 ): Promise<ReadinessResult> {
   const timeoutMs = options.timeoutMs ?? readyTimeoutFromEnv(process.env.FLISK_UP_READY_TIMEOUT_MS);
@@ -86,11 +87,11 @@ export async function waitForTiltResourcesReady(
   const deferred = options.deferred ?? getDeferredResourceNames();
   const disabledHealth = options.disabledHealth ?? getDisabledHealthResourceNames();
   const optionalHealth = options.optionalHealth ?? getOptionalHealthResourceNames();
-  const probeCannotRun =
-    options.probeCannotRun ??
+  const checkProbes =
+    options.checkProbes ??
     (options.fetchJson && options.fetchJson !== tiltGetUiResources
       ? undefined
-      : healthProbeCannotRun);
+      : createProbeCheck());
   const now = options.now ?? Date.now;
   const sleep =
     options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
@@ -115,12 +116,13 @@ export async function waitForTiltResourcesReady(
     if (text) {
       lastJsonText = text;
       try {
+        const cannotRun = await checkProbes?.(unhealthyServiceNames(text, disabledHealth));
         const evaluation = evaluateTiltReadiness(
           text,
           deferred,
           typeof options.expected === "function" ? options.expected(text) : options.expected,
           disabledHealth,
-          probeCannotRun,
+          (name) => cannotRun?.has(name) ?? false,
           optionalHealth,
         );
         last = evaluation.result;

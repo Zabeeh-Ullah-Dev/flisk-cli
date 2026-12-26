@@ -20,7 +20,7 @@ import { isTiltAvailable } from "../utils/tilt.js";
 import { tiltAnswerIsForeign } from "../utils/tilt-answer-owner.js";
 import { readTiltFocus, servicesLeftOut } from "../utils/tilt-focus.js";
 import { getTiltPollingPort } from "../utils/tilt-startup.js";
-import { getDisabledHealthResourceNames, healthProbeCannotRun, tiltGetUiResources, waitForTiltResourcesReady, } from "../utils/up-readiness.js";
+import { createProbeCheck, getDisabledHealthResourceNames, tiltGetUiResources, waitForTiltResourcesReady, } from "../utils/up-readiness.js";
 import { fetchUnhealthyReport, formatUnhealthyLogTails, parseTimeoutSeconds, unhealthyLogTails, } from "../utils/up-wait.js";
 /** The code and stderr line a failed wait reports in JSON mode. */
 function errorCode(state) {
@@ -133,7 +133,7 @@ export const waitCommand = new Command("wait")
                 timeoutMs: timeoutSeconds * 1000,
                 deferred,
                 disabledHealth: getDisabledHealthResourceNames(resources),
-                probeCannotRun: healthProbeCannotRun,
+                checkProbes: createProbeCheck(),
                 expected: (text) => {
                     const leftOut = leftOutOf(text);
                     return selected.filter((name) => !deferred.has(name) && !leftOut.has(name));

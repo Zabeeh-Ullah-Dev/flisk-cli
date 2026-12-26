@@ -5,6 +5,7 @@ export { findStaleDisabledResources } from "./doctor-runtime.js";
 export type { HealthProbeDetail, ReadinessResult } from "./up-readiness/evaluate.js";
 export {
   checkExpectedResources,
+  createProbeCheck,
   evaluateTiltReadiness,
   findBuildingResourceNames,
   findPendingResourceNames,

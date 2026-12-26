@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Flisk Landscape contributors
 // SPDX-License-Identifier: MIT
 
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import type { DiscoveredResource } from "../../types/index.js";
 import { parseTiltResourceFailures } from "../doctor-runtime.js";
 import { redactProjectText } from "../secret-redaction.js";
@@ -98,6 +98,7 @@ interface HealthProbe {
 
 /** The `docker inspect` object of one container: `.State` (status and health log) and `.Config.Healthcheck` (the probe). */
 interface DockerContainerInspect {
+  Id?: string;
   State?: {
     Status?: string;
     Health?: { FailingStreak?: number; Log?: HealthProbe[] | null };
@@ -164,11 +165,101 @@ export function healthProbeCannotRun(
   service: string,
   options: { exec?: typeof execFileSync } = {},
 ): boolean {
-  const state = inspectServiceContainer(service, options.exec)?.State;
+  return neverRanItsProbe(inspectServiceContainer(service, options.exec)?.State);
+}
+
+function neverRanItsProbe(state: DockerContainerInspect["State"]): boolean {
   const log = state?.Health?.Log ?? [];
   if (state?.Status !== "running" || log.length === 0 || !log.every(probeNeverRan)) return false;
   const shellForm = log.some((probe) => probe.ExitCode === 126 || probe.ExitCode === 127);
   return !(shellForm && (state?.Health?.FailingStreak ?? 0) > log.length);
+}
+
+/** Runs `docker` without blocking the wait. `docker inspect` of several containers prints those it found and fails, so its output counts. */
+function dockerOutput(args: string[]): Promise<string> {
+  return new Promise((resolve) => {
+    try {
+      execFile(
+        findOnPath("docker") ?? "docker",
+        args,
+        { encoding: "utf-8", timeout: 8000, maxBuffer: 16 * 1024 * 1024 },
+        (_error, stdout) => resolve(stdout),
+      );
+    } catch {
+      // execFile can throw, for example for a docker.cmd shim on Windows. No answer is "no information".
+      resolve("");
+    }
+  });
+}
+
+/**
+ * `healthProbeCannotRun` for a wait that asks every two seconds: one `docker ps` and at most one `docker inspect` per
+ * call, whatever the number of services (#869). A container whose probe ran once is not inspected again: its command is
+ * there. The others are, because a command can still appear, such as one the entrypoint installs.
+ */
+export function createProbeCheck(
+  docker: (args: string[]) => Promise<string> = dockerOutput,
+): (services: readonly string[]) => Promise<Set<string>> {
+  const canRun = new Set<string>();
+  return async (services) => {
+    if (services.length === 0) return new Set();
+    const label = "com.docker.compose.service";
+    const format = `{{.ID}}\t{{.Label "${label}"}}`;
+    const listed = await docker([
+      "ps",
+      "--no-trunc",
+      "--filter",
+      `label=${label}`,
+      "--format",
+      format,
+    ]);
+    const idsByService = new Map<string, string[]>();
+    for (const line of listed.split(/\r?\n/)) {
+      const [id, service] = line.split("\t");
+      if (id && service) idsByService.set(service, [...(idsByService.get(service) ?? []), id]);
+    }
+    const idByService = new Map<string, string>();
+    for (const service of services) {
+      const [id, ...others] = idsByService.get(service) ?? [];
+      if (id && others.length === 0) idByService.set(service, id);
+    }
+
+    const unknown = [...idByService.values()].filter((id) => !canRun.has(id));
+    const cannotRun = new Set<string>();
+    if (unknown.length > 0) {
+      for (const container of parseInspect(await docker(["inspect", ...unknown]))) {
+        if (!container.Id) continue;
+        // A probe that timed out exits -1 too, and says nothing about the command.
+        const didRun = (container.State?.Health?.Log ?? []).some(
+          (probe) => probe.ExitCode !== -1 && !probeNeverRan(probe),
+        );
+        if (didRun) canRun.add(container.Id);
+        else if (neverRanItsProbe(container.State)) cannotRun.add(container.Id);
+      }
+    }
+    return new Set(services.filter((service) => cannotRun.has(idByService.get(service) ?? "")));
+  };
+}
+
+function parseInspect(text: string): DockerContainerInspect[] {
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The enabled services whose container Docker reports unhealthy: the only ones worth asking about their probe. */
+export function unhealthyServiceNames(jsonText: string, disabledHealth?: Set<string>): string[] {
+  return ((JSON.parse(jsonText) as { items?: TiltItem[] }).items ?? [])
+    .filter(
+      (item) =>
+        item.status?.disableStatus?.state !== "Disabled" &&
+        item.status?.composeResourceInfo?.healthStatus === "unhealthy",
+    )
+    .flatMap((item) => (item.metadata?.name ? [item.metadata.name] : []))
+    .filter((name) => !disabledHealth?.has(name));
 }
 
 /** What a failed health check ran and what its last recorded probe printed, for `flisk up`'s failure output (#3056). */

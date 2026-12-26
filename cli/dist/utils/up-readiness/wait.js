@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Flisk Landscape contributors
 // SPDX-License-Identifier: MIT
 import { getDeferredResourceNames } from "../doctor-runtime.js";
-import { evaluateTiltReadiness, findBuildingResourceNames, findPendingResourceNames, getDisabledHealthResourceNames, getOptionalHealthResourceNames, healthProbeCannotRun, } from "./evaluate.js";
+import { createProbeCheck, evaluateTiltReadiness, findBuildingResourceNames, findPendingResourceNames, getDisabledHealthResourceNames, getOptionalHealthResourceNames, unhealthyServiceNames, } from "./evaluate.js";
 import { formatTail, tiltGetUiResources, tiltResourceLogs } from "./format.js";
 import { failureGraceFromEnv, readyTimeoutFromEnv, trackFailingSince, withinFailureGrace, } from "./grace.js";
 function stateFingerprint(jsonText) {
@@ -34,10 +34,10 @@ export async function waitForTiltResourcesReady(port, options = {}) {
     const deferred = options.deferred ?? getDeferredResourceNames();
     const disabledHealth = options.disabledHealth ?? getDisabledHealthResourceNames();
     const optionalHealth = options.optionalHealth ?? getOptionalHealthResourceNames();
-    const probeCannotRun = options.probeCannotRun ??
+    const checkProbes = options.checkProbes ??
         (options.fetchJson && options.fetchJson !== tiltGetUiResources
             ? undefined
-            : healthProbeCannotRun);
+            : createProbeCheck());
     const now = options.now ?? Date.now;
     const sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     const failureGraceMs = options.failureGraceMs ?? failureGraceFromEnv(process.env.FLISK_UP_FAILURE_GRACE_MS);
@@ -58,7 +58,8 @@ export async function waitForTiltResourcesReady(port, options = {}) {
         if (text) {
             lastJsonText = text;
             try {
-                const evaluation = evaluateTiltReadiness(text, deferred, typeof options.expected === "function" ? options.expected(text) : options.expected, disabledHealth, probeCannotRun, optionalHealth);
+                const cannotRun = await checkProbes?.(unhealthyServiceNames(text, disabledHealth));
+                const evaluation = evaluateTiltReadiness(text, deferred, typeof options.expected === "function" ? options.expected(text) : options.expected, disabledHealth, (name) => cannotRun?.has(name) ?? false, optionalHealth);
                 last = evaluation.result;
                 trackFailingSince(failingSince, last.failures, now());
                 if (evaluation.settled && !withinFailureGrace(last, failingSince, now(), failureGraceMs)) {

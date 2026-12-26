@@ -30,8 +30,8 @@ import { tiltAnswerIsForeign } from "../utils/tilt-answer-owner.js";
 import { readTiltFocus, servicesLeftOut } from "../utils/tilt-focus.js";
 import { getTiltPollingPort } from "../utils/tilt-startup.js";
 import {
+  createProbeCheck,
   getDisabledHealthResourceNames,
-  healthProbeCannotRun,
   type ReadinessResult,
   tiltGetUiResources,
   waitForTiltResourcesReady,
@@ -176,7 +176,7 @@ export const waitCommand = new Command("wait")
           timeoutMs: timeoutSeconds * 1000,
           deferred,
           disabledHealth: getDisabledHealthResourceNames(resources),
-          probeCannotRun: healthProbeCannotRun,
+          checkProbes: createProbeCheck(),
           expected: (text) => {
             const leftOut = leftOutOf(text);
             return selected.filter((name) => !deferred.has(name) && !leftOut.has(name));

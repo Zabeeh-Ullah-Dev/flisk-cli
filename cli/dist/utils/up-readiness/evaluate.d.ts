@@ -45,6 +45,14 @@ export declare function onlyEnabledResources(jsonText: string, disabledHealth?: 
 export declare function healthProbeCannotRun(service: string, options?: {
     exec?: typeof execFileSync;
 }): boolean;
+/**
+ * `healthProbeCannotRun` for a wait that asks every two seconds: one `docker ps` and at most one `docker inspect` per
+ * call, whatever the number of services (#869). A container whose probe ran once is not inspected again: its command is
+ * there. The others are, because a command can still appear, such as one the entrypoint installs.
+ */
+export declare function createProbeCheck(docker?: (args: string[]) => Promise<string>): (services: readonly string[]) => Promise<Set<string>>;
+/** The enabled services whose container Docker reports unhealthy: the only ones worth asking about their probe. */
+export declare function unhealthyServiceNames(jsonText: string, disabledHealth?: Set<string>): string[];
 /** What a failed health check ran and what its last recorded probe printed, for `flisk up`'s failure output (#3056). */
 export interface HealthProbeDetail {
     /** The `Config.Healthcheck.Test` argv with its `CMD`/`CMD-SHELL` prefix stripped (`["curl", "-f", "..."]`). */
