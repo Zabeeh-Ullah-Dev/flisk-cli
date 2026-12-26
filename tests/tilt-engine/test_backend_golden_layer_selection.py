@@ -79,11 +79,13 @@ def test_migrator_uses_the_shared_l2_purger_and_pinned_prisma(tmp_path):
     assert "FROM flisk-project-l2:latest AS l3_production_purger" in dockerfile
     assert "-l3-backend-prisma" not in dockerfile
     assert "bun install --production" in dockerfile
-    assert 'bun add --production --no-save --exact prisma@"$PRISMA_VERSION"' in dockerfile
+    # `--production` would also freeze bun.lock: the add then fails when the lockfile has another Prisma CLI version (#993).
+    assert 'bun add --omit=dev --no-save --exact prisma@"$PRISMA_VERSION"' in dockerfile
+    assert "bun add --production" not in dockerfile
     assert "node_modules/@prisma/client/package.json" in dockerfile
     assert "COPY --from=l3_production_purger" in dockerfile
     # Both installs keep their lifecycle scripts (native modules, Prisma engines) and say so for SonarCloud docker:S6505.
-    install_lines = [l for l in dockerfile.splitlines() if "bun install --production" in l or "bun add --production" in l]
+    install_lines = [l for l in dockerfile.splitlines() if "bun install --production" in l or "bun add --omit=dev" in l]
     assert len(install_lines) == 2, install_lines
     assert all("# NOSONAR S6505:" in l for l in install_lines), install_lines
 
