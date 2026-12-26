@@ -192,6 +192,7 @@ Two repositories carry a release per version, and both are linked from each othe
 - [`flisk-sh/releases`](https://github.com/flisk-sh/releases/releases): the binaries, `checksums.txt`, signature and provenance. This is what `install.sh` downloads.
 - [`flisk-sh/flisk` releases](https://github.com/flisk-sh/flisk-cli/releases): the signed checksums only, which is what Scorecard reads. Its notes link back to the binaries on `flisk-sh/releases`.
 - The MCP Registry listing: `publish-mcp-registry.yml` starts by itself when the release run completes (it waits up to 15 minutes for npm to serve the version), so it shows as its own run. If `curl "https://registry.modelcontextprotocol.io/v0/servers?search=flisk"` lacks the new version, look at that run, or list it by hand: `gh workflow run publish-mcp-registry.yml -f version=<version>`.
+- The Homebrew formula: the job `notify-homebrew` starts the `Update and test the formula` workflow of `flisk-sh/homebrew-tap`, which tests the formula and pushes it. When that job failed, the tap's own schedule picks the release up some hours later, or start that workflow by hand from [its page](https://github.com/flisk-sh/homebrew-tap/actions/workflows/update.yml).
 
 ## Verify a release
 
@@ -315,7 +316,7 @@ There is no unscoped `flisk` package, and the release does not try to publish on
 
 | Name | Where | Used for |
 | --- | --- | --- |
-| `GEL_APP_ID`, `GEL_APP_PRIVATE_KEY` | `release` environment | The flisk-gel App. Jobs make a token with `actions/create-github-app-token`: the bump PR is opened by the App so its checks run, and uploads to `flisk-sh/releases` use it |
+| `GEL_APP_ID`, `GEL_APP_PRIVATE_KEY` | `release` environment | The flisk-gel App. Jobs make a token with `actions/create-github-app-token`: the bump PR is opened by the App so its checks run, uploads to `flisk-sh/releases` use it, and `notify-homebrew` starts the update of `flisk-sh/homebrew-tap` with one that reaches only that repository |
 | `NPM_TOKEN` | repo secret | Fallback publish for `@flisk-sh/flisk` and `flisk` when OIDC has no trusted publisher; must be absent-or-valid, never empty |
 | `TOOLRADAR_API_KEY` | repo secret | Optional. `post-toolradar` posts the release on Toolradar, at most once a week; without it the job does nothing |
 | `main: require pull request` ruleset | repository rules | `main`: a pull request and the required check (values below) |

@@ -659,6 +659,14 @@
 		},
 		{
 			"workflow": "release-binaries.yml",
+			"job": "notify-homebrew",
+			"tier": "release",
+			"required": false,
+			"reason": "Starts the update workflow of flisk-sh/homebrew-tap after publish; holds a flisk-gel App token for the tap only, runs no repository code and never fails the release",
+			"owner": "maintainers"
+		},
+		{
+			"workflow": "release-binaries.yml",
 			"job": "publish-mcp-registry",
 			"tier": "release",
 			"required": false,

@@ -275,6 +275,8 @@ jobs:
     # Up to 45 minutes of that is the wait for a candidate that is still running on this commit (--wait below).
     timeout-minutes: 60
     environment: release # holds the flisk-gel App key; only main and release/* (maintainers only) can use it
+    outputs:
+      binaries: ${{ steps.binaries.outcome }}
     permissions:
       actions: read
       attestations: write
@@ -417,6 +419,7 @@ jobs:
           permission-metadata: read
 
       - name: Publish verified binary release
+        id: binaries
         run: scripts/release-binaries.sh --publish-only
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
@@ -764,6 +767,38 @@ jobs:
     secrets:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+
+  # Tells the Homebrew tap about the release, so `brew upgrade flisk` has it within minutes (flisk-sh/homebrew-tap#2). The tap
+  # looks for a new release by itself too, but GitHub starts that hourly schedule only every few hours. The event carries no
+  # version: the tap reads the latest release, tests the formula and pushes it itself. A failure here never fails the release.
+  notify-homebrew:
+    name: Tell the Homebrew tap
+    needs: publish
+    # A later step of the publish job can fail when the binaries are already public. The tap must hear about those too.
+    if: ${{ !cancelled() && needs.publish.outputs.binaries == 'success' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    continue-on-error: true
+    environment: release # holds the flisk-gel App key; only main and release/* (maintainers only) can use it
+    permissions: {}
+    steps:
+      # contents: write is what GitHub asks for a repository_dispatch event. The token reaches the tap only, and no code of
+      # this repository runs in this job.
+      - name: Token of the flisk-gel App for the tap
+        id: tap
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ secrets.GEL_APP_ID }}
+          private-key: ${{ secrets.GEL_APP_PRIVATE_KEY }}
+          owner: flisk-sh
+          repositories: |
+            homebrew-tap
+          permission-contents: write
+          permission-metadata: read
+      - name: Start the tap's update workflow
+        env:
+          GH_TOKEN: ${{ steps.tap.outputs.token }}
+        run: gh api repos/flisk-sh/homebrew-tap/dispatches -f event_type=flisk-release
 
   # The version bump lands on main as a squash commit after publish, so the tag for this release can only point at it
   # once that commit exists. The sign step above leaves the GitHub release as a draft; this job tags the merged bump
