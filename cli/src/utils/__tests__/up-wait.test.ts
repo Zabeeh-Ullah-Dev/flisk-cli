@@ -330,6 +330,13 @@ describe("withServiceHealthReport", () => {
   it("leaves a result with no data object, and text that is not JSON, alone", () => {
     const noData = JSON.stringify({ schemaVersion: 1, data: null, errors: [] });
     expect(withServiceHealthReport(noData, services)).toBe(noData);
+    // A failure without data still gets the services that were read (#177).
+    const errors = [{ code: "UP_FAILED", message: "tilt up failed", suggestions: [] }];
+    const failed = JSON.stringify({ schemaVersion: 1, data: null, errors });
+    expect(JSON.parse(withServiceHealthReport(failed, services)).data).toMatchObject({
+      ok: false,
+      services,
+    });
     expect(withServiceHealthReport("not json", services)).toBe("not json");
   });
 });

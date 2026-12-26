@@ -4,6 +4,7 @@ import { writeSync } from "node:fs";
 import { format, stripVTControlCharacters } from "node:util";
 import chalk from "chalk";
 import { FliskError, ProcessExitError } from "./errors.js";
+import { forgetShownError, lastShownError, setPlainErrors } from "./last-error.js";
 import { createMachineEnvelope, toMachineError } from "./machine-output.js";
 /** A command failure with a machine code more precise than COMMAND_FAILED, such as IMPORT_FAILED. */
 export class JsonCommandError extends FliskError {
@@ -44,8 +45,9 @@ function describeFailure(error) {
  * envelope: the action's `data` on success, or `data: null` and one error on failure. A thrown FliskError becomes its
  * specific error code (or COMMAND_FAILED) with its suggestions (a JsonCommandError keeps its own code), anything else
  * INTERNAL (exit 2). A `process.exit` from deeper code becomes `failureCode`, with the message that code printed through `showError`.
+ * `hasScreen` is for a command whose `console.log` lines draw a screen that repeats the envelope: those are dropped (#541).
  */
-export async function runJsonCommand(failureCode, command, action) {
+export async function runJsonCommand(failureCode, command, action, { hasScreen = false } = {}) {
     const stdout = process.stdout;
     const original = {
         write: stdout.write,
@@ -70,12 +72,16 @@ export async function runJsonCommand(failureCode, command, action) {
     };
     const exitFailure = (exitCode) => ({
         code: failureCode,
-        ...failureFromStderr(printedErrors, `${command} exited with code ${exitCode}`),
+        ...(lastShownError() ??
+            failureFromStderr(printedErrors, `${command} exited with code ${exitCode}`)),
     });
     const onExit = (exitCode) => {
         emit(createMachineEnvelope(null, [exitFailure(exitCode)]), true);
     };
+    forgetShownError();
+    const wasPlain = setPlainErrors(true);
     const restore = () => {
+        setPlainErrors(wasPlain);
         stdout.write = original.write;
         console.log = original.log;
         console.info = original.info;
@@ -87,9 +93,10 @@ export async function runJsonCommand(failureCode, command, action) {
     // Bun's console.error() with no arguments writes its newline to stdout, so an empty call prints "" instead.
     const toStderr = (...args) => original.error.apply(console, args.length > 0 ? args : [""]);
     chalk.level = 0;
-    console.log = toStderr;
-    console.info = toStderr;
-    console.debug = toStderr;
+    const toScreen = hasScreen ? () => { } : toStderr;
+    console.log = toScreen;
+    console.info = toScreen;
+    console.debug = toScreen;
     console.error = (...args) => {
         printedErrors += `${format(...args)}\n`;
         toStderr(...args);

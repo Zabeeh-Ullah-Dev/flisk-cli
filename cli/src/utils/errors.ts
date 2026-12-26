@@ -5,6 +5,7 @@ import { byCodeUnit } from "./compare.js";
 import { DEFAULT_STACK_NAME, QUICKSTART_DOCS_URL } from "./constants.js";
 import { type ContainerRuntimeStatus, getContainerRuntimeStatus } from "./docker.js";
 import { FliskError, showError } from "./flisk-error.js";
+import { usesPlainErrors } from "./last-error.js";
 import { findProjectRoot } from "./paths.js";
 import { rankByDistance, suggestClosest } from "./suggestions.js";
 import { isTiltAvailable } from "./tilt.js";
@@ -417,12 +418,15 @@ export async function withTiltCheck<T>(
   }
 
   if (problems.length > 0) {
-    console.error(chalk.red(`\nFlisk can't start - missing prerequisites:\n`));
+    const isPlain = usesPlainErrors();
+    if (!isPlain) console.error(chalk.red(`\nFlisk can't start - missing prerequisites:\n`));
     problems.forEach((problem, i) => {
-      if (i > 0) console.error("");
+      if (i > 0 && !isPlain) console.error("");
       problem.display();
     });
-    console.error(chalk.gray(`\nRun \`flisk doctor\` for a full environment check.`));
+    if (!isPlain) {
+      console.error(chalk.gray(`\nRun \`flisk doctor\` for a full environment check.`));
+    }
     process.exit(1);
   }
 

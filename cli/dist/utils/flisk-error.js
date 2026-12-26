@@ -3,7 +3,7 @@
 // A leaf module: it imports nothing from utils/errors.ts or utils/paths.ts, so both can throw a FliskError without a
 // circular import (a cycle made vi.mock of paths.js miss errors.ts and failed 22 tests, #5546).
 import chalk from "chalk";
-import { rememberShownError } from "./last-error.js";
+import { rememberShownError, usesPlainErrors } from "./last-error.js";
 export class FliskError extends Error {
     suggestions;
     exitCode;
@@ -25,6 +25,10 @@ export class FliskError extends Error {
 /** Display a formatted error message. Does NOT exit. */
 export function showError(message, context, suggestions) {
     rememberShownError({ message, suggestions: suggestions ?? [] });
+    if (usesPlainErrors()) {
+        console.error(message);
+        return;
+    }
     console.error(chalk.red(`❌ ${message}`));
     if (context) {
         console.error(chalk.gray(`   ${context}`));

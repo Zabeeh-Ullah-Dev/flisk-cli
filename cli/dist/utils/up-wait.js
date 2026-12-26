@@ -163,13 +163,16 @@ export function withUnhealthyLogs(failures, tails) {
 /**
  * The `flisk up --json` result line with the wait report added: `data.services` as one entry per service
  * (`healthy`, `unhealthy` or `exited`, with `reason` when it is not healthy) and `data.unhealthy` naming
- * the non-healthy ones (#3102). A result with no `data` object is returned unchanged.
+ * the non-healthy ones (#3102). A failure with `data: null` gets a `data` object when there are services to report.
  */
 export function withServiceHealthReport(json, services) {
     try {
         const parsed = JSON.parse(json);
-        if (!parsed.data)
-            return json;
+        if (!parsed.data) {
+            if (services.length === 0 || !parsed.errors?.length)
+                return json;
+            parsed.data = { ok: false };
+        }
         parsed.data.services = services;
         parsed.data.unhealthy = unhealthyWaitServiceNames(services);
         return JSON.stringify(parsed);

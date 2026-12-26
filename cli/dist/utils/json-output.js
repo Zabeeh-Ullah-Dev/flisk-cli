@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Flisk Landscape contributors
 // SPDX-License-Identifier: MIT
 import { writeSync } from "node:fs";
-import { lastShownError } from "./last-error.js";
+import { lastShownError, setPlainErrors } from "./last-error.js";
 import { createMachineEnvelope, machineError } from "./machine-output.js";
 /** The live emitters, so a document written outside `emit` can silence every one of their exit hooks. */
 const liveEmitters = new Set();
@@ -19,9 +19,11 @@ export function markJsonEnvelopeWritten() {
  * carries a `suggestions` array, so a consumer reads it without checking for the key first (#4522). If the process
  * exits before anything was emitted (a preflight `process.exit`, Tilt ending early), a failure object is written
  * so a JSON consumer never sees an empty stdout. Uses writeSync because `process.exit` does not flush async writes.
+ * A failure with nothing to report but `ok: false` has `data: null`, as in every other command (#177).
  */
 export function createJsonEmitter(failureCode, command) {
     let emitted = false;
+    setPlainErrors(true);
     liveEmitters.add(() => {
         emitted = true;
     });
@@ -30,7 +32,9 @@ export function createJsonEmitter(failureCode, command) {
             return;
         emitted = true;
         const normalized = errors.map((error) => machineError(error.code, error.message, error.suggestions ?? []));
-        writeSync(1, `${JSON.stringify(createMachineEnvelope(data, normalized))}\n`);
+        const hasReport = data.ok !== false || Object.keys(data).length > 1 || errors.length === 0;
+        const envelope = createMachineEnvelope(hasReport ? data : null, normalized);
+        writeSync(1, `${JSON.stringify(envelope)}\n`);
     };
     process.once("exit", (code) => {
         // The command usually printed why it stopped just before exiting: carry that, not only the exit code.

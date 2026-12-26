@@ -649,7 +649,7 @@ export function selectNativeRun(
   let requested = committed;
   if (stackName) {
     if (!stackExists(stackName, committed)) {
-      const error = errorFactories.stackNotFound(
+      const error = unknownStackError(
         stackName,
         discoverStacks(committed).map((s) => s.name),
       );
@@ -915,7 +915,7 @@ async function runUpWait(
           ? withServiceHealthReport(withLogsInResult(outcome.json, unhealthy), serviceHealth)
           : outcome.json,
       ) as { data?: Record<string, unknown>; errors?: JsonError[] };
-      emit?.(result.data ?? {}, result.errors ?? []);
+      emit?.(result.data ?? { ok: false }, result.errors ?? []);
     } else {
       const parsed = JSON.parse(outcome.json) as {
         data?: {
@@ -1004,8 +1004,10 @@ function waitFailureReasons(outcome: UpWaitOutcome): Map<string, string> | undef
 function withLogsInResult(json: string, unhealthy: UnhealthyLogTail[]): string {
   if (unhealthy.length === 0) return json;
   try {
-    const parsed = JSON.parse(json) as { data?: { failures?: Array<{ name: string }> } | null };
-    if (!parsed.data) return json;
+    const parsed = JSON.parse(json) as {
+      data?: { ok?: boolean; failures?: Array<{ name: string }> } | null;
+    };
+    parsed.data ??= { ok: false };
     parsed.data.failures = withUpFailureCodes(
       withUnhealthyLogs(parsed.data.failures ?? [], unhealthy),
     ) as Array<{ name: string }>;
@@ -1134,6 +1136,13 @@ function assertKnownProfiles(
   ];
   emit?.({ ok: false }, [upError("UNKNOWN_PROFILE", message, suggestions)]);
   showErrorAndExit(message, 2, suggestions);
+}
+
+/** An unknown stack is an argument the user typed wrong, so `up` exits 2 as it does for an unknown --only name (#177). */
+function unknownStackError(name: string, stackNames: readonly string[]): FliskError {
+  const error = errorFactories.stackNotFound(name, stackNames);
+  error.exitCode = 2;
+  return error;
 }
 
 /** The flags `flisk up` parses; the pipeline steps read them and `json-quiet` updates `quiet`. */
@@ -1947,7 +1956,7 @@ function containerSelectionArgs(run: UpRun): void {
     // failure, not the name, so refuse with NO_RESOURCES before validating the selector.
     if (run.noResources) refuseNoResources(run);
     if (run.stackName && !stackExists(run.stackName, run.resources)) {
-      const error = errorFactories.stackNotFound(run.stackName, run.stackNames);
+      const error = unknownStackError(run.stackName, run.stackNames);
       run.failError(error);
     }
     const candidates = run.stackName
@@ -2212,7 +2221,7 @@ export function containerServiceSelection(run: UpRun): void {
   if (run.stackName) {
     const stackServices = getResourcesForStack(run.stackName, run.resources);
     if (stackServices.length === 0) {
-      const error = errorFactories.stackNotFound(run.stackName, run.stackNames);
+      const error = unknownStackError(run.stackName, run.stackNames);
       run.failError(error);
     }
 

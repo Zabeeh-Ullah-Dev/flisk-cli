@@ -372,7 +372,7 @@ export function selectNativeRun(stackName, only, fail, cwd = process.cwd(), opti
     let requested = committed;
     if (stackName) {
         if (!stackExists(stackName, committed)) {
-            const error = errorFactories.stackNotFound(stackName, discoverStacks(committed).map((s) => s.name));
+            const error = unknownStackError(stackName, discoverStacks(committed).map((s) => s.name));
             fail("STACK_NOT_FOUND", error.message, error.suggestions, error.exitCode);
         }
         requested = getResourcesForStack(stackName, committed);
@@ -572,7 +572,7 @@ async function runUpWait(options, timeoutSeconds, emit) {
             const result = JSON.parse(outcome.kind === "failed"
                 ? withServiceHealthReport(withLogsInResult(outcome.json, unhealthy), serviceHealth)
                 : outcome.json);
-            emit?.(result.data ?? {}, result.errors ?? []);
+            emit?.(result.data ?? { ok: false }, result.errors ?? []);
         }
         else {
             const parsed = JSON.parse(outcome.json);
@@ -650,8 +650,7 @@ function withLogsInResult(json, unhealthy) {
         return json;
     try {
         const parsed = JSON.parse(json);
-        if (!parsed.data)
-            return json;
+        parsed.data ??= { ok: false };
         parsed.data.failures = withUpFailureCodes(withUnhealthyLogs(parsed.data.failures ?? [], unhealthy));
         return JSON.stringify(parsed);
     }
@@ -766,6 +765,12 @@ function assertKnownProfiles(requested, resources, emit) {
     ];
     emit?.({ ok: false }, [upError("UNKNOWN_PROFILE", message, suggestions)]);
     showErrorAndExit(message, 2, suggestions);
+}
+/** An unknown stack is an argument the user typed wrong, so `up` exits 2 as it does for an unknown --only name (#177). */
+function unknownStackError(name, stackNames) {
+    const error = errorFactories.stackNotFound(name, stackNames);
+    error.exitCode = 2;
+    return error;
 }
 /**
  * Builds the run `upSteps` fills in: the input, the --json/human report plumbing, the one exit primitive
@@ -1351,7 +1356,7 @@ function containerSelectionArgs(run) {
         if (run.noResources)
             refuseNoResources(run);
         if (run.stackName && !stackExists(run.stackName, run.resources)) {
-            const error = errorFactories.stackNotFound(run.stackName, run.stackNames);
+            const error = unknownStackError(run.stackName, run.stackNames);
             run.failError(error);
         }
         const candidates = run.stackName
@@ -1563,7 +1568,7 @@ export function containerServiceSelection(run) {
     if (run.stackName) {
         const stackServices = getResourcesForStack(run.stackName, run.resources);
         if (stackServices.length === 0) {
-            const error = errorFactories.stackNotFound(run.stackName, run.stackNames);
+            const error = unknownStackError(run.stackName, run.stackNames);
             run.failError(error);
         }
         servicesToStart = startable(stackServices);

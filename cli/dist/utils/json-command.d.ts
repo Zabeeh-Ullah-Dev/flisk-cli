@@ -16,5 +16,8 @@ export declare function failureFromStderr(text: string, fallback: string): Pick<
  * envelope: the action's `data` on success, or `data: null` and one error on failure. A thrown FliskError becomes its
  * specific error code (or COMMAND_FAILED) with its suggestions (a JsonCommandError keeps its own code), anything else
  * INTERNAL (exit 2). A `process.exit` from deeper code becomes `failureCode`, with the message that code printed through `showError`.
+ * `hasScreen` is for a command whose `console.log` lines draw a screen that repeats the envelope: those are dropped (#541).
  */
-export declare function runJsonCommand(failureCode: string, command: string, action: () => Promise<JsonCommandResult>): Promise<void>;
+export declare function runJsonCommand(failureCode: string, command: string, action: () => Promise<JsonCommandResult>, { hasScreen }?: {
+    hasScreen?: boolean;
+}): Promise<void>;

@@ -1,0 +1,3 @@
+- A failed `flisk up --json` or `flisk down --json` with nothing to report has `data: null`, as in every other command. It was `{"ok":false}` (#177).
+- With `--json`, an error is one plain line on stderr, without the emoji and the Suggestions block. `flisk stack --json` no longer draws its screen there (#177, #541).
+- `flisk up <stack>` with an unknown stack exits 2, as an unknown `--only` name already did (#177).

@@ -68,7 +68,7 @@ describe("flisk up --dry-run preflight (native runtime)", () => {
     const json = runFlisk(["up", "--dry-run", "--json"], { cwd: root });
     expect(json.status).toBe(1);
     expect(parseEnvelope(json.stdout)).toMatchObject({
-      data: { ok: false },
+      data: null,
       errors: [{ code: "CONFIG_INVALID", message: expect.stringContaining(message) }],
     });
     const text = runFlisk(["up", "--dry-run"], { cwd: root });

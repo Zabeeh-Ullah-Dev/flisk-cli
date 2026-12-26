@@ -6,6 +6,7 @@ import { format, stripVTControlCharacters } from "node:util";
 import chalk from "chalk";
 import type { JsonCommandResult, MachineError } from "../types/index.js";
 import { FliskError, ProcessExitError } from "./errors.js";
+import { forgetShownError, lastShownError, setPlainErrors } from "./last-error.js";
 import { createMachineEnvelope, toMachineError } from "./machine-output.js";
 
 /** A command failure with a machine code more precise than COMMAND_FAILED, such as IMPORT_FAILED. */
@@ -55,11 +56,13 @@ function describeFailure(error: unknown): { error: MachineError; exitCode: numbe
  * envelope: the action's `data` on success, or `data: null` and one error on failure. A thrown FliskError becomes its
  * specific error code (or COMMAND_FAILED) with its suggestions (a JsonCommandError keeps its own code), anything else
  * INTERNAL (exit 2). A `process.exit` from deeper code becomes `failureCode`, with the message that code printed through `showError`.
+ * `hasScreen` is for a command whose `console.log` lines draw a screen that repeats the envelope: those are dropped (#541).
  */
 export async function runJsonCommand(
   failureCode: string,
   command: string,
   action: () => Promise<JsonCommandResult>,
+  { hasScreen = false }: { hasScreen?: boolean } = {},
 ): Promise<void> {
   const stdout = process.stdout;
   const original = {
@@ -82,12 +85,16 @@ export async function runJsonCommand(
   };
   const exitFailure = (exitCode: number): MachineError => ({
     code: failureCode,
-    ...failureFromStderr(printedErrors, `${command} exited with code ${exitCode}`),
+    ...(lastShownError() ??
+      failureFromStderr(printedErrors, `${command} exited with code ${exitCode}`)),
   });
   const onExit = (exitCode: number): void => {
     emit(createMachineEnvelope(null, [exitFailure(exitCode)]), true);
   };
+  forgetShownError();
+  const wasPlain = setPlainErrors(true);
   const restore = (): void => {
+    setPlainErrors(wasPlain);
     stdout.write = original.write;
     console.log = original.log;
     console.info = original.info;
@@ -101,9 +108,10 @@ export async function runJsonCommand(
   const toStderr = (...args: unknown[]): void =>
     original.error.apply(console, args.length > 0 ? args : [""]);
   chalk.level = 0;
-  console.log = toStderr;
-  console.info = toStderr;
-  console.debug = toStderr;
+  const toScreen = hasScreen ? (): void => {} : toStderr;
+  console.log = toScreen;
+  console.info = toScreen;
+  console.debug = toScreen;
   console.error = (...args: unknown[]): void => {
     printedErrors += `${format(...args)}\n`;
     toStderr(...args);

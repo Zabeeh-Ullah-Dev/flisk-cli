@@ -148,7 +148,7 @@ describe("flisk up outside a project (#4282)", () => {
 
     expect(result.status).toBe(1);
     const envelope = parseEnvelope(result.stdout);
-    expect(envelope.data).toEqual({ ok: false });
+    expect(envelope.data).toBeNull();
     expect(envelope.errors).toEqual([
       expect.objectContaining({
         code: "NOT_IN_PROJECT",

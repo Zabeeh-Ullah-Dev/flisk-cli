@@ -163,7 +163,7 @@ export const stackCommand = addYesOption(new Command("stack"))
         return report(assigned, targetStack, changedPaths);
     };
     if (options.json) {
-        await runJsonCommand("STACK_FAILED", "flisk stack", action);
+        await runJsonCommand("STACK_FAILED", "flisk stack", action, { hasScreen: true });
         return;
     }
     await runCommand(action);

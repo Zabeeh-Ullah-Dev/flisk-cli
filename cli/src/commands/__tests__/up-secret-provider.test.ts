@@ -27,7 +27,7 @@ describe("flisk up secret provider (#4706)", () => {
     });
     expect(run.status).toBe(2);
     const envelope = parseEnvelope(run.stdout);
-    expect(envelope.data).toMatchObject({ ok: false });
+    expect(envelope.data).toBeNull();
     expect(envelope.errors[0]).toMatchObject({ code: "USAGE" });
     expect(envelope.errors[0].message).toContain('"keychan"');
     expect(envelope.errors[0].message).toContain("env-file, infisical");
