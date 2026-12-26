@@ -233,7 +233,11 @@ describe("tool list", () => {
       .find((t) => t.name === "resource_create")
       ?.handler({ name: "api", stack: "shop" });
     expect(result).toEqual({
-      data: { errors: [{ code: "NO_JSON", message: "❌ Directory already exists" }] },
+      data: {
+        schemaVersion: 1,
+        data: null,
+        errors: [{ code: "NO_JSON", message: "❌ Directory already exists" }],
+      },
       isError: true,
     });
   });

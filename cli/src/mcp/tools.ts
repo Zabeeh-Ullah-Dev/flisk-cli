@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Flisk Landscape contributors
 // SPDX-License-Identifier: MIT
+import { createMachineEnvelope } from "../utils/machine-output.js";
 import { OUTPUT_WITHHELD, projectSecretValues, redactValue } from "../utils/secret-redaction.js";
 import type { McpTool } from "./server.js";
 import type { ArgSpec } from "./spec-args.js";
@@ -54,6 +55,7 @@ import {
   upArgs,
 } from "./tools/families/up.js";
 import { buildWaitArgs, waitArgs, waitCliTimeoutMs } from "./tools/families/wait.js";
+import { TOOL_OUTPUT_SCHEMAS } from "./tools/output-schemas.js";
 import { type RunFlisk, runFliskCli, toTextResult, toToolResult } from "./tools/run.js";
 import { projectPath } from "./tools/shared.js";
 import { type FliskToolDeps, MCP_CLI_EQUIVALENTS, TOOL_TABLE } from "./tools/table.js";
@@ -162,6 +164,7 @@ export function createFliskTools(
       ...(spec.aliases ? { aliases: spec.aliases } : {}),
       description: `${spec.description} CLI equivalent: \`${MCP_CLI_EQUIVALENTS[spec.name] ?? "unknown"}\`.`,
       inputSchema: spec.inputSchema,
+      ...(TOOL_OUTPUT_SCHEMAS[spec.name] ? { outputSchema: TOOL_OUTPUT_SCHEMAS[spec.name] } : {}),
       annotations: spec.annotations,
       handler: async (args: Record<string, unknown>, signal?: AbortSignal) => {
         const result = await toolHandler(args, signal);
@@ -170,7 +173,7 @@ export function createFliskTools(
           ...result,
           data:
             secrets === null
-              ? { errors: [{ code: "ENV_UNREADABLE", message: OUTPUT_WITHHELD }] }
+              ? createMachineEnvelope(null, [{ code: "ENV_UNREADABLE", message: OUTPUT_WITHHELD }])
               : redactValue(result.data, secrets),
           ...(result.text === undefined
             ? {}

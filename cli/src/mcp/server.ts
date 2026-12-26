@@ -24,6 +24,8 @@ export interface McpTool {
   title?: string;
   description: string;
   inputSchema: Record<string, unknown>;
+  /** The JSON Schema of the result's structuredContent (MCP 2025-06-18; older clients ignore it). */
+  outputSchema?: Record<string, unknown>;
   annotations?: McpToolAnnotations;
   /** `signal` aborts when the client cancels the request or closes stdin; a tool should stop its work then. */
   handler: (args: Record<string, unknown>, signal?: AbortSignal) => Promise<McpToolResult>;
@@ -228,13 +230,16 @@ export function createMcpServer(
       }
       case "tools/list":
         return reply(message.id, {
-          tools: tools.map(({ name, title, description, inputSchema, annotations }) => ({
-            name,
-            ...(title ? { title } : {}),
-            description,
-            inputSchema,
-            ...(annotations ? { annotations } : {}),
-          })),
+          tools: tools.map(
+            ({ name, title, description, inputSchema, outputSchema, annotations }) => ({
+              name,
+              ...(title ? { title } : {}),
+              description,
+              inputSchema,
+              ...(outputSchema ? { outputSchema } : {}),
+              ...(annotations ? { annotations } : {}),
+            }),
+          ),
         });
       case "tools/call": {
         const name = message.params?.name;

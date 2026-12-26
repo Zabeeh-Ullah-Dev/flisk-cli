@@ -3,6 +3,7 @@
 import { execFile, spawn } from "node:child_process";
 import { cliInvocation } from "../../utils/cli-invocation.js";
 import { DEFAULT_MCP_CLI_TIMEOUT_MS } from "../../utils/container-restart.js";
+import { createMachineEnvelope } from "../../utils/machine-output.js";
 import { projectPath } from "./shared.js";
 /**
  * Stops a child and everything it started (flisk starts docker and tilt). On POSIX the child leads its own process group
@@ -141,20 +142,18 @@ export function toToolResult(run) {
     envelope ??= lastLine === undefined ? undefined : parseObject(lastLine);
     if (!lastLine) {
         return {
-            data: {
-                errors: [
-                    {
-                        code: "NO_JSON",
-                        message: run.stderr.trim() || `flisk exited with code ${run.exitCode}`,
-                    },
-                ],
-            },
+            data: createMachineEnvelope(null, [
+                {
+                    code: "NO_JSON",
+                    message: run.stderr.trim() || `flisk exited with code ${run.exitCode}`,
+                },
+            ]),
             isError: true,
         };
     }
     if (!envelope) {
         return {
-            data: { errors: [{ code: "BAD_JSON", message: lastLine.slice(0, 200) }] },
+            data: createMachineEnvelope(null, [{ code: "BAD_JSON", message: lastLine.slice(0, 200) }]),
             isError: true,
         };
     }

@@ -148,11 +148,12 @@ export function createMcpServer(allTools, info, policy) {
             }
             case "tools/list":
                 return reply(message.id, {
-                    tools: tools.map(({ name, title, description, inputSchema, annotations }) => ({
+                    tools: tools.map(({ name, title, description, inputSchema, outputSchema, annotations }) => ({
                         name,
                         ...(title ? { title } : {}),
                         description,
                         inputSchema,
+                        ...(outputSchema ? { outputSchema } : {}),
                         ...(annotations ? { annotations } : {}),
                     })),
                 });

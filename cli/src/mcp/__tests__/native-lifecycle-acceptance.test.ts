@@ -9,6 +9,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
+import { schemaMismatches } from "../../test-support/schema-mismatches.js";
+import { TOOL_OUTPUT_SCHEMAS } from "../tools/output-schemas.js";
 
 const CLI = resolve(dirname(fileURLToPath(import.meta.url)), "../../../bin/flisk.js");
 const freePort = () =>
@@ -112,6 +114,10 @@ describe("MCP native lifecycle acceptance (real flisk mcp server)", () => {
       });
     const call = async (name: string, args: Record<string, unknown> = {}) => {
       const m = await rpc("tools/call", { name, arguments: { projectPath: root, ...args } });
+      // Every real answer also fits the schema tools/list declares for the tool (#302).
+      expect(schemaMismatches(TOOL_OUTPUT_SCHEMAS[name] ?? {}, m.result.structuredContent)).toEqual(
+        [],
+      );
       return { isError: m.result?.isError as boolean, env: JSON.parse(m.result.content[0].text) };
     };
     stopNativeRun = async () => {

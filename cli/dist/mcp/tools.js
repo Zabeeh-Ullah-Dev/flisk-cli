@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Flisk Landscape contributors
 // SPDX-License-Identifier: MIT
+import { createMachineEnvelope } from "../utils/machine-output.js";
 import { OUTPUT_WITHHELD, projectSecretValues, redactValue } from "../utils/secret-redaction.js";
 import { buildConfigRegenerateArgs, configExplainArgs, configRegenerateArgs, configVerifyArgs, summarizeConfigVerify, } from "./tools/families/config.js";
 import { downArgs } from "./tools/families/down.js";
@@ -10,6 +11,7 @@ import { buildStackAssignArgs, networkListArgs, stackAssignArgs, stackListArgs, 
 import { buildStatusArgs, doctorArgs, runtimeCheckArgs, statusArgs, trimStatusToUnhealthy, } from "./tools/families/status.js";
 import { buildUpArgs, defaultUpDeps, readNativeUpSnapshot, startUp, upArgs, } from "./tools/families/up.js";
 import { buildWaitArgs, waitArgs, waitCliTimeoutMs } from "./tools/families/wait.js";
+import { TOOL_OUTPUT_SCHEMAS } from "./tools/output-schemas.js";
 import { runFliskCli, toTextResult, toToolResult } from "./tools/run.js";
 import { projectPath } from "./tools/shared.js";
 import { MCP_CLI_EQUIVALENTS, TOOL_TABLE } from "./tools/table.js";
@@ -61,6 +63,7 @@ export function createFliskTools(run = runFliskCli, up = defaultUpDeps) {
             ...(spec.aliases ? { aliases: spec.aliases } : {}),
             description: `${spec.description} CLI equivalent: \`${MCP_CLI_EQUIVALENTS[spec.name] ?? "unknown"}\`.`,
             inputSchema: spec.inputSchema,
+            ...(TOOL_OUTPUT_SCHEMAS[spec.name] ? { outputSchema: TOOL_OUTPUT_SCHEMAS[spec.name] } : {}),
             annotations: spec.annotations,
             handler: async (args, signal) => {
                 const result = await toolHandler(args, signal);
@@ -68,7 +71,7 @@ export function createFliskTools(run = runFliskCli, up = defaultUpDeps) {
                 return {
                     ...result,
                     data: secrets === null
-                        ? { errors: [{ code: "ENV_UNREADABLE", message: OUTPUT_WITHHELD }] }
+                        ? createMachineEnvelope(null, [{ code: "ENV_UNREADABLE", message: OUTPUT_WITHHELD }])
                         : redactValue(result.data, secrets),
                     ...(result.text === undefined
                         ? {}
