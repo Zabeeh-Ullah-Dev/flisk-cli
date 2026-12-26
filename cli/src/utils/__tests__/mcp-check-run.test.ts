@@ -279,3 +279,84 @@ describe("runChecks", () => {
     expect(byName(report, "tools/call check_site")?.isSkipped).toBeUndefined();
   });
 });
+
+describe("lists with more than one page (#1374)", () => {
+  /** Answers `method` page by page: `pages[cursor]` for a cursor, `pages.first` without one. */
+  function paged(method: string, pages: Record<string, RpcResponse>, overrides = {}) {
+    const transport = fake(healthy(overrides));
+    const { rpc } = transport;
+    let requests = 0;
+    return Object.assign(transport, {
+      requests: () => requests,
+      async rpc(name: string, params?: unknown, request: HttpRequest = {}) {
+        if (name !== method || request.accept) return rpc(name, params, request);
+        requests += 1;
+        const cursor = (params as { cursor?: string } | undefined)?.cursor;
+        return pages[cursor ?? "first"] ?? pages.any ?? NO_ANSWER;
+      },
+    });
+  }
+  const writer = { ...ECHO_TOOL, name: "writer", annotations: { readOnlyHint: false } };
+
+  it("checks the tools of every page", async () => {
+    const transport = paged("tools/list", {
+      first: ok({ tools: [ECHO_TOOL], nextCursor: "p2" }),
+      p2: ok({ tools: [writer] }),
+    });
+    const report = await runChecks(transport, TARGET, { icon: false });
+    expect(byName(report, "tools/list")?.didPass).toBe(true);
+    expect(byName(report, "tools/list")?.detail).toContain("[echo, writer]");
+    expect(byName(report, "readOnlyHint writer")?.didPass).toBe(false);
+  });
+
+  it("gets the prompts of every page", async () => {
+    const transport = paged(
+      "prompts/list",
+      {
+        first: ok({ prompts: [{ name: "one" }], nextCursor: "p2" }),
+        p2: ok({ prompts: [{ name: "two" }] }),
+      },
+      {
+        initialize: ok({ serverInfo: { name: "fake" }, capabilities: { tools: {}, prompts: {} } }),
+        "prompts/get": ok({ messages: [{}] }),
+      },
+    );
+    const report = await runChecks(transport, TARGET, { icon: false });
+    expect(byName(report, "prompts/get two")?.didPass).toBe(true);
+    expect(report.didPass).toBe(true);
+  });
+
+  it("fails undeclared prompts when their second page is refused", async () => {
+    const transport = paged("prompts/list", {
+      first: ok({ prompts: [{ name: "one" }], nextCursor: "p2" }),
+      p2: rpcError(-32602, "bad cursor"),
+    });
+    const report = await runChecks(transport, TARGET, { icon: false });
+    expect(byName(report, "prompts/list")?.didPass).toBe(false);
+    expect(byName(report, "prompts/list")?.detail).toContain("did not declare prompts");
+  });
+
+  it("fails when a later page fails, a cursor repeats or the list never ends", async () => {
+    const first = ok({ tools: [ECHO_TOOL], nextCursor: "p2" });
+    const broken = paged("tools/list", { first, p2: rpcError(-32602, "bad cursor") });
+    const brokenReport = await runChecks(broken, TARGET, { icon: false });
+    expect(byName(brokenReport, "tools/list")?.didPass).toBe(false);
+    expect(byName(brokenReport, "tools/list")?.detail).toContain("page 2 has no tools array");
+    expect(byName(brokenReport, "readOnlyHint echo")?.didPass).toBe(true);
+
+    const looping = paged("tools/list", { first, any: first });
+    const loopingReport = await runChecks(looping, TARGET, { icon: false });
+    expect(byName(loopingReport, "tools/list")?.didPass).toBe(false);
+    expect(byName(loopingReport, "tools/list")?.detail).toContain("repeats an earlier nextCursor");
+    expect(looping.requests()).toBe(2);
+
+    const pages = Object.fromEntries(
+      Array.from({ length: 30 }, (_, i) => [`c${i}`, ok({ tools: [], nextCursor: `c${i + 1}` })]),
+    );
+    const endless = paged("tools/list", { ...pages, first: pages.c0 });
+    const endlessReport = await runChecks(endless, TARGET, { icon: false });
+    expect(byName(endlessReport, "tools/list")?.didPass).toBe(false);
+    expect(byName(endlessReport, "tools/list")?.detail).toContain("stopped after 20 pages");
+    expect(endless.requests()).toBe(20);
+  });
+});

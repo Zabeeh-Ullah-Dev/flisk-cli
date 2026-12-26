@@ -1,0 +1,1 @@
+- `flisk mcp check` reads every page of a tool or prompt list, so tools after the first page are checked too (#1374).

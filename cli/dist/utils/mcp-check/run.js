@@ -65,6 +65,36 @@ function statusText(response) {
         ? `no answer: ${response.error ?? "network error"}`
         : `status ${response.status}`;
 }
+/** A list longer than this is reported as a failure: a server that never ends its list must not hang the check. */
+const MAX_LIST_PAGES = 20;
+/** Reads every page of `tools/list` or `prompts/list`: a client follows `nextCursor`, so the check does too (#1374). */
+async function listAll(probe, method, field) {
+    const first = await probe.rpc(method);
+    let response = first;
+    const items = [];
+    const seen = new Set();
+    for (let page = 1;; page += 1) {
+        const result = asObject(response.message?.result);
+        const found = result[field];
+        if (response.status !== 200 || !Array.isArray(found)) {
+            const problem = page === 1 ? `no ${field} array` : `page ${page} has no ${field} array`;
+            return { response, items, problem };
+        }
+        items.push(...found.map(asObject));
+        const cursor = result.nextCursor;
+        if (typeof cursor !== "string" || cursor === "") {
+            return { response: first, items, problem: null };
+        }
+        if (seen.has(cursor)) {
+            return { response, items, problem: `page ${page} repeats an earlier nextCursor` };
+        }
+        if (page === MAX_LIST_PAGES) {
+            return { response, items, problem: `stopped after ${page} pages, and there are more` };
+        }
+        seen.add(cursor);
+        response = await probe.rpc(method, { cursor });
+    }
+}
 export async function runMcpCheck(url, options = {}) {
     const probe = new McpProbe(url, {
         userAgent: options.userAgent ?? "flisk-mcp-check (+https://flisk.sh)",
@@ -72,6 +102,9 @@ export async function runMcpCheck(url, options = {}) {
         retryDelayMs: options.retryDelayMs ?? 1_000,
     });
     return runChecks(probe, url, options);
+}
+function listStatus({ response, problem }) {
+    return problem === null ? statusText(response) : `${statusText(response)}, ${problem}`;
 }
 export async function runChecks(probe, url, options = {}) {
     const checks = [];
@@ -108,11 +141,10 @@ export async function runChecks(probe, url, options = {}) {
     }
     await probe.notify("notifications/initialized");
     // 2. tools/list, and a read-only annotation on every tool.
-    const toolsList = await probe.rpc("tools/list");
-    const toolsValue = asObject(toolsList.message?.result).tools;
-    const tools = asArray(toolsValue).map(asObject);
+    const toolsList = await listAll(probe, "tools/list", "tools");
+    const tools = toolsList.items;
     const toolNames = tools.map((tool) => String(tool.name ?? "(unnamed)"));
-    add("tools/list", toolsList.status === 200 && Array.isArray(toolsValue), `${statusText(toolsList)}, tools [${toolNames.join(", ")}]`);
+    add("tools/list", toolsList.problem === null, `${listStatus(toolsList)}, tools [${toolNames.join(", ")}]`);
     for (const [index, tool] of tools.entries()) {
         const readOnly = asObject(tool.annotations).readOnlyHint;
         const detail = readOnly === undefined
@@ -157,16 +189,17 @@ export async function runChecks(probe, url, options = {}) {
         }
     }
     // 4. prompts/list and one prompts/get per prompt. With no prompts capability, an empty list or an error is right.
-    const promptsList = await probe.rpc("prompts/list");
-    const promptsValue = asObject(promptsList.message?.result).prompts;
-    const prompts = asArray(promptsValue).map(asObject);
+    const listedPrompts = await listAll(probe, "prompts/list", "prompts");
+    const promptsList = listedPrompts.response;
+    const prompts = listedPrompts.items;
     const promptNames = prompts.map((prompt) => String(prompt.name ?? "(unnamed)"));
     if (hasPrompts) {
-        add("prompts/list", promptsList.status === 200 && Array.isArray(promptsValue), `${statusText(promptsList)}, prompts [${promptNames.join(", ")}]`);
+        add("prompts/list", listedPrompts.problem === null, `${listStatus(listedPrompts)}, prompts [${promptNames.join(", ")}]`);
     }
     else {
-        const isRefused = promptsList.message !== null && "error" in promptsList.message;
-        add("prompts/list", promptsList.message !== null && (isRefused || prompts.length === 0), isRefused
+        // A later page that is refused does not take back the prompts already listed.
+        const isRefused = prompts.length === 0 && promptsList.message !== null && "error" in promptsList.message;
+        add("prompts/list", promptsList.message !== null && prompts.length === 0, isRefused
             ? `no prompts capability; refused with ${JSON.stringify(promptsList.message?.error)}`
             : `no prompts capability; ${statusText(promptsList)}, prompts [${promptNames.join(", ")}]${prompts.length > 0 ? ", but initialize did not declare prompts" : ""}`);
     }
