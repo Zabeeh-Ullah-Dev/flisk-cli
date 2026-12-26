@@ -187,11 +187,13 @@ function readValue(binding, raw) {
             break;
         }
         case "strings": {
-            const list = Array.isArray(value)
-                ? value.filter((part) => typeof part === "string")
-                : [];
-            checkMinItems(binding, list);
-            value = list;
+            if (!Array.isArray(value)) {
+                throw new FliskError(`${arg} must be an array of strings`, [...(row.suggestions ?? [])]);
+            }
+            if (value.some((part) => typeof part !== "string")) {
+                throw new FliskError(`${arg} parts must be strings`, [...(row.suggestions ?? [])]);
+            }
+            checkMinItems(binding, value);
             break;
         }
         case "path":

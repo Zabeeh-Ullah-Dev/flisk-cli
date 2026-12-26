@@ -160,6 +160,30 @@ describe("confirm safeguards and output masking", () => {
     expect(seen.map((s) => s.args)).toEqual([["run", "api", "--json", "--", "node", "seed.js"]]);
   });
 
+  it.each([
+    { part: 8080, confirm: undefined },
+    { part: true, confirm: undefined },
+    { part: 8080, confirm: false },
+    { part: true, confirm: false },
+    { part: 8080, confirm: true },
+    { part: true, confirm: true },
+  ])("refuses non-string command part $part with confirm=$confirm", async ({ part, confirm }) => {
+    const { seen, tools } = recordingTools("{}");
+    const run = tools.find((t) => t.name === "resource_run");
+    await expect(
+      run?.handler({ resource: "api", command: ["echo", "--port", part, "--force"], confirm }),
+    ).rejects.toThrow("command parts must be strings");
+    expect(seen).toEqual([]);
+  });
+
+  it("preserves every string command part including spaces and empty strings", async () => {
+    const { seen, tools } = recordingTools("{}");
+    const run = tools.find((t) => t.name === "resource_run");
+    const command = ["printf", "%s", "hello world", "", "--force"];
+    await run?.handler({ resource: "api", command, confirm: true });
+    expect(seen.map((s) => s.args)).toEqual([["run", "api", "--json", "--", ...command]]);
+  });
+
   it("refuses project_import with force unless confirm or dryRun", async () => {
     const { seen, tools } = recordingTools("{}");
     const imp = tools.find((t) => t.name === "project_import");

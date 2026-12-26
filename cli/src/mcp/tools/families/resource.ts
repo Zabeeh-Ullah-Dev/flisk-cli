@@ -220,9 +220,7 @@ export const resourceRunArgs = argSpec(
       if (flag(args.confirm, "confirm")) return;
       // The resource and command rows already validated these values; re-read them for the message.
       const resource = optionalName(args.resource, "resource") ?? "";
-      const command = (Array.isArray(args.command) ? args.command : [])
-        .filter((part): part is string => typeof part === "string")
-        .join(" ");
+      const command = (args.command as string[]).join(" ");
       throw new FliskError(
         `resource_run runs \`${command}\` in the ${resource} environment; it needs confirm: true`,
         [

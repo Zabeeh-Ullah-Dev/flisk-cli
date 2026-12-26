@@ -164,9 +164,7 @@ export const resourceRunArgs = argSpec(["run"], [
             return;
         // The resource and command rows already validated these values; re-read them for the message.
         const resource = optionalName(args.resource, "resource") ?? "";
-        const command = (Array.isArray(args.command) ? args.command : [])
-            .filter((part) => typeof part === "string")
-            .join(" ");
+        const command = args.command.join(" ");
         throw new FliskError(`resource_run runs \`${command}\` in the ${resource} environment; it needs confirm: true`, [
             "Ask the user to approve this command, then call resource_run again with confirm: true",
             "For read-only inspection use status, logs or resource_list, which need no confirm",
