@@ -5,8 +5,6 @@ node_modules/
 # npm is not the package manager here (bun.lock is); a stray package-lock.json
 # would pin another platform's optional binaries and break the Windows E2E job.
 package-lock.json
-# The one lockfile that is wanted: it pins the npm CLI that release-binaries.yml installs for trusted publishing.
-!.github/npm-cli/package-lock.json
 # The TypeScript compiler benchmark installs its experimental compilers with npm ci from this lockfile.
 !scripts/benchmarks/ts-compilers/package-lock.json
 # The starters run npm install on the user's machine: with these files everyone gets the versions that were tested.
