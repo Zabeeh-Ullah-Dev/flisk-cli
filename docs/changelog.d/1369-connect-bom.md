@@ -1,0 +1,1 @@
+- `flisk connect` reads a config file that starts with a byte order mark (#1369).

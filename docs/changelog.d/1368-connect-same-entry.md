@@ -1,0 +1,1 @@
+- `flisk connect` reports an entry or skill as `unchanged` when only its key order or line endings differ (#1368).

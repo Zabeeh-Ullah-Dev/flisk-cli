@@ -62,6 +62,8 @@ export interface ConnectResult {
     scope: ConnectScope;
     projectRoot: string;
     dryRun: boolean;
+    /** False when the host keeps a "flisk" entry that starts something else, so it does not run Flisk (#1367). */
+    connected: boolean;
     changes: ConnectChange[];
     next: string[];
 }

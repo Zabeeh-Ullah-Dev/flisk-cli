@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: MIT
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { agentSkillFiles } from "./agent-skills.js";
 import { FliskError } from "./errors.js";
 import { suggestClosest } from "./suggestions.js";
+import { tomlStatements } from "./toml-statements.js";
 /**
  * `flisk connect <host>`: give a coding agent the Flisk runtime. It writes the `flisk mcp` server entry where the host
  * reads MCP servers (the formats in docs/agent-tooling/flisk-mcp-setup.md) and the Flisk skills where the host reads
@@ -110,21 +112,28 @@ export function tomlServerBlock() {
     const lines = [`[mcp_servers.${MCP_SERVER_NAME}]`, 'command = "flisk"', 'args = ["mcp"]'];
     return `${lines.join("\n")}\n`;
 }
+/** Whether a command line starts the Flisk MCP server: `flisk mcp`, a path to flisk, `npx @flisk-sh/flisk mcp`. */
+function runsFliskMcp(words) {
+    const program = words.findIndex((word) => typeof word === "string" &&
+        /(?:^|[\\/])flisk(?:\.(?:cmd|exe|js))?$|^@flisk-sh\/flisk(?:@|$)/i.test(word));
+    return program !== -1 && words.indexOf("mcp", program + 1) !== -1;
+}
 function invalidConfig(file, reason) {
     return new FliskError(`Cannot merge into ${file}: ${reason}`, [
         "Fix the file by hand (or move it aside), then run `flisk connect` again",
         "Nothing was written",
     ]);
 }
-function sameJson(a, b) {
-    return JSON.stringify(a) === JSON.stringify(b);
+/** A config file without its byte order mark, which some Windows editors write and JSON.parse refuses (#1369). */
+function readConfig(file) {
+    return readFileSync(file, "utf-8").replace(/^\uFEFF/, "");
 }
 function planJsonConfig(file, entry, force) {
     if (!existsSync(file)) {
         const contents = `${JSON.stringify({ mcpServers: { [MCP_SERVER_NAME]: entry } }, null, 2)}\n`;
         return { change: { path: file, kind: "mcp", action: "create" }, contents };
     }
-    const raw = readFileSync(file, "utf-8");
+    const raw = readConfig(file);
     let config;
     try {
         config = raw.trim() === "" ? {} : JSON.parse(raw);
@@ -141,11 +150,13 @@ function planJsonConfig(file, entry, force) {
         throw invalidConfig(file, '"mcpServers" is not an object');
     }
     const existing = servers[MCP_SERVER_NAME];
-    if (existing !== undefined && sameJson(existing, entry)) {
+    if (existing !== undefined && isDeepStrictEqual(existing, entry)) {
         return { change: { path: file, kind: "mcp", action: "unchanged" } };
     }
     if (existing !== undefined && !force) {
-        return { change: { path: file, kind: "mcp", action: "kept" } };
+        const { command, args } = (existing ?? {});
+        const runsFlisk = runsFliskMcp([command, ...(Array.isArray(args) ? args : [])]);
+        return { change: { path: file, kind: "mcp", action: "kept" }, runsFlisk };
     }
     const merged = {
         ...root,
@@ -156,42 +167,79 @@ function planJsonConfig(file, entry, force) {
         contents: `${JSON.stringify(merged, null, 2)}\n`,
     };
 }
-const TOML_HEADER = /^\s*\[\s*mcp_servers\s*\.\s*(?:flisk|"flisk")\s*\]\s*(?:#.*)?$/;
-const TOML_ANY_HEADER = /^\s*\[/;
+const TOML_ENTRY = ["mcp_servers", MCP_SERVER_NAME];
+function startsWithPath(whole, start) {
+    return start.every((part, index) => whole[index] === part);
+}
+/**
+ * Where a Codex config defines the flisk server: its `[mcp_servers.flisk]` header, if any, and the pairs that belong to the
+ * entry itself. TOML has more spellings than the header (`flisk = { ... }` under `[mcp_servers]`, dotted keys), and a
+ * second definition makes the whole file invalid (#1366). A sub-table such as `[mcp_servers.flisk.env]` is not counted.
+ */
+function findTomlEntry(statements) {
+    return {
+        header: statements.find((s) => s.kind === "header" && isDeepStrictEqual(s.path, TOML_ENTRY)),
+        pairs: statements.filter((s) => s.kind === "pair" &&
+            startsWithPath(s.path, TOML_ENTRY) &&
+            s.table.length <= TOML_ENTRY.length),
+    };
+}
+/** The entry's settings as sorted `key=value` text, so key order, layout and comments make no difference. */
+function tomlSettings(pairs) {
+    return pairs
+        .map((s) => `${s.path.slice(TOML_ENTRY.length).join(".")}=${s.value}`)
+        .sort((a, b) => a.localeCompare(b));
+}
+function sameTomlEntry(pairs, block) {
+    const wanted = tomlSettings(findTomlEntry(tomlStatements(block) ?? []).pairs);
+    const inline = pairs.length === 1 && pairs[0].path.length === TOML_ENTRY.length;
+    if (!inline)
+        return isDeepStrictEqual(tomlSettings(pairs), wanted);
+    const { value } = pairs[0];
+    return [wanted, [...wanted].reverse()].some((settings) => value === `{${settings.join(",")}}`);
+}
 function planTomlConfig(file, block, force) {
     if (!existsSync(file)) {
         return { change: { path: file, kind: "mcp", action: "create" }, contents: block };
     }
-    const raw = readFileSync(file, "utf-8");
-    const lines = raw.split("\n");
-    const start = lines.findIndex((line) => TOML_HEADER.test(line));
-    if (start === -1) {
-        const separator = raw === "" || raw.endsWith("\n\n") ? "" : raw.endsWith("\n") ? "\n" : "\n\n";
+    const raw = readConfig(file);
+    const statements = tomlStatements(raw);
+    if (!statements)
+        throw invalidConfig(file, "it is not valid TOML");
+    if (statements.some((s) => s.kind === "pair" && s.path.length === 1 && s.path[0] === "mcp_servers")) {
+        throw invalidConfig(file, '"mcp_servers" is written as one inline table; write each server as its own [mcp_servers.<name>] table');
+    }
+    const { header, pairs } = findTomlEntry(statements);
+    const append = (text) => {
+        const separator = text === "" || text.endsWith("\n\n") ? "" : text.endsWith("\n") ? "\n" : "\n\n";
         return {
             change: { path: file, kind: "mcp", action: "update" },
-            contents: `${raw}${separator}${block}`,
+            contents: `${text}${separator}${block}`,
         };
-    }
-    let end = lines.findIndex((line, index) => index > start && TOML_ANY_HEADER.test(line));
-    if (end === -1)
-        end = lines.length;
-    const current = lines.slice(start, end).join("\n").trim();
-    if (current === block.trim()) {
+    };
+    if (!header && pairs.length === 0)
+        return append(raw);
+    if (sameTomlEntry(pairs, block)) {
         return { change: { path: file, kind: "mcp", action: "unchanged" } };
     }
-    if (!force)
-        return { change: { path: file, kind: "mcp", action: "kept" } };
-    const tail = lines.slice(end);
-    const replaced = [
-        ...lines.slice(0, start),
-        ...block.trimEnd().split("\n"),
-        ...(tail.length > 0 && tail[0] !== "" ? [""] : []),
-        ...tail,
-    ];
-    return {
-        change: { path: file, kind: "mcp", action: "update" },
-        contents: replaced.join("\n"),
-    };
+    if (!force) {
+        const settings = tomlSettings(pairs).join("\n");
+        const command = /(?:^|[{,])command=("(?:[^"\\]|\\.)*")/m.exec(settings)?.[1];
+        const args = /(?:^|[{,])args=\[(.*?)\](?:$|[,}])/m.exec(settings)?.[1] ?? "";
+        const words = [command ?? '""', ...(args.match(/"(?:[^"\\]|\\.)*"/g) ?? [])];
+        const runsFlisk = runsFliskMcp(words.map((word) => JSON.parse(word)));
+        return { change: { path: file, kind: "mcp", action: "kept" }, runsFlisk };
+    }
+    // Take the old entry out, last statement first so the offsets before it stay right.
+    const old = [...(header ? [header] : []), ...pairs].sort((a, b) => b.start - a.start);
+    let rest = raw;
+    for (const { start, end } of old) {
+        const isHeader = start === header?.start;
+        rest = `${rest.slice(0, start)}${isHeader ? block : ""}${rest.slice(end)}`;
+    }
+    return header
+        ? { change: { path: file, kind: "mcp", action: "update" }, contents: rest }
+        : append(rest);
 }
 /** True when `~/.codex/config.toml` already sets a `cwd` on the flisk server; Codex merges it into the project entry. */
 function globalCodexSetsCwd(homeDir) {
@@ -199,14 +247,8 @@ function globalCodexSetsCwd(homeDir) {
     try {
         if (!existsSync(file))
             return false;
-        const lines = readFileSync(file, "utf-8").split("\n");
-        const start = lines.findIndex((line) => TOML_HEADER.test(line));
-        if (start === -1)
-            return false;
-        let end = lines.findIndex((line, index) => index > start && TOML_ANY_HEADER.test(line));
-        if (end === -1)
-            end = lines.length;
-        return lines.slice(start + 1, end).some((line) => /^\s*cwd\s*=/.test(line));
+        const { pairs } = findTomlEntry(tomlStatements(readConfig(file)) ?? []);
+        return pairs.some((s) => s.path[TOML_ENTRY.length] === "cwd" || /[{,]cwd=/.test(s.value));
     }
     catch {
         return false;
@@ -217,7 +259,8 @@ function planSkills(projectRoot, dirs, force) {
         const file = path.join(projectRoot, rel);
         if (!existsSync(file))
             return { change: { path: file, kind: "skill", action: "create" }, contents };
-        if (readFileSync(file, "utf-8") === contents) {
+        // Git can check the file out with Windows line endings; that is not another version (#1368).
+        if (readFileSync(file, "utf-8").replaceAll("\r\n", "\n") === contents) {
             return { change: { path: file, kind: "skill", action: "unchanged" } };
         }
         // A skill that differs is either an older Flisk version or the user's own edit; only --force replaces it.
@@ -270,6 +313,7 @@ export function connectAgentHost(options) {
         scope,
         projectRoot,
         dryRun: options.dryRun === true,
+        connected: !planned.some(({ change, runsFlisk }) => change.kind === "mcp" && change.action === "kept" && !runsFlisk),
         changes: planned.map(({ change }) => change),
         next,
     };

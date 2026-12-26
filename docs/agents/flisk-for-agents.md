@@ -17,7 +17,7 @@ Run it in your project folder (any folder works; a Flisk project is not required
 
 - `--dry-run` prints what it would write and writes nothing.
 - It merges: other MCP servers and other settings in those files stay as they are. Running it again changes nothing.
-- An existing, different `flisk` entry or a Flisk skill you edited is reported as `kept` and left alone. `--force` replaces it with the current one.
+- An existing, different `flisk` entry or a Flisk skill you edited is reported as `kept` and left alone. `--force` replaces it with the current one. A kept MCP entry that starts something other than `flisk mcp` means Flisk is not connected, and `--json` has `connected: false`.
 - `--global` writes the MCP entry to your user config instead (`~/.cursor/mcp.json`, `~/.codex/config.toml`, `~/.gemini/settings.json`), without skills. For Claude Code, use `claude mcp add --scope user flisk -- flisk mcp`; `flisk connect claude --global` stops with that suggestion.
 - `--json` prints one `{schemaVersion, data, errors}` envelope with every file and its action (`create`, `update`, `unchanged`, `kept`).
 - An unknown host stops with exit code 2 and the list of supported hosts. Any other MCP client can still run `flisk mcp` as a stdio server; the [MCP setup guide](../agent-tooling/flisk-mcp-setup.md) has the format.

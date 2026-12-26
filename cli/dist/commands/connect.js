@@ -25,11 +25,17 @@ function displayPath(file, projectRoot) {
 function printResult(result) {
     const isUpToDate = result.changes.every((change) => change.action === "unchanged");
     const where = result.scope === "global" ? "user config" : result.projectRoot;
-    const heading = result.dryRun
-        ? `Dry run - would connect Flisk to ${result.label} (${where})`
-        : isUpToDate
-            ? `Flisk is already connected to ${result.label} (${where}); nothing changed`
-            : `Connected Flisk to ${result.label} (${where})`;
+    const kept = `${result.label} already has a different "flisk" MCP server (${where}); it was kept, and Flisk is not connected`;
+    const isCustom = result.changes.some((c) => c.kind === "mcp" && c.action === "kept");
+    const heading = !result.connected
+        ? `${result.dryRun ? "Dry run - " : ""}${kept}`
+        : isCustom
+            ? `${result.dryRun ? "Dry run - " : ""}Flisk is already connected to ${result.label} with other options (${where}); its MCP entry was kept`
+            : result.dryRun
+                ? `Dry run - would connect Flisk to ${result.label} (${where})`
+                : isUpToDate
+                    ? `Flisk is already connected to ${result.label} (${where}); nothing changed`
+                    : `Connected Flisk to ${result.label} (${where})`;
     console.log(heading);
     const mcp = result.changes.filter((change) => change.kind === "mcp");
     for (const change of mcp) {
@@ -55,6 +61,8 @@ function printResult(result) {
         console.log("No files were written. Run again without --dry-run to apply.");
         return;
     }
+    if (!result.connected)
+        return;
     console.log("\nNext:");
     for (const line of result.next)
         console.log(`  - ${line}`);
