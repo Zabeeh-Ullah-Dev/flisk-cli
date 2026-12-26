@@ -4,6 +4,15 @@ Notable changes to the `flisk` CLI. Versions match [npm](https://www.npmjs.com/p
 
 ## Unreleased
 
+## 1.4.96 (2026-12-26)
+
+- The MCP `resource_restart` tool rejects negative, non-finite, and non-number `waitSeconds` before restarting instead of silently defaulting or clamping them (#1371).
+- `flisk stack --remove` and `flisk stack <name> --move` say "No change" for a resource that is already there. They no longer rewrite its `service.json`, and `--json` lists only the resources that changed (#802).
+- In a Docker project, after `flisk up --only`, `flisk up <stack>` or a run without a profile, `flisk status` and `flisk doctor` no longer ask for a restart because of services you left out, and `flisk wait` waits only for the services of that run (#982).
+- `flisk up` and `flisk config regenerate` now update a committed script under `shared-platform-engineering/docker-templates/` when it is an unedited copy from an older Flisk, and say so. Before, projects made with 1.4.86 or older kept an `install-deps.sh` that fails with Bun 1.4 (`bun install has no --concurrent-tasks flag`), so image builds stopped. A script you edited is still never overwritten; the message now says what to do about it (#993).
+- Image builds no longer stop with `lockfile had changes, but lockfile is frozen` in a backend that has a `bun.lock` and Prisma, when `prisma` has another version than `@prisma/client` or is not listed at all. This hit projects made from the `saas` starter (#993).
+- A project made from a Flisk starter (`flisk project saas`, for example) now gets an `install-deps.sh` that works with Bun 1.4. The starters' old copy matched no release, so Flisk took it for your own edit and kept it, although Bun 1.4 refuses it. The updated file still runs `bun install` with `--ignore-scripts`, as before; only `flisk config regenerate --force` replaces it with Flisk's own script, which runs without that flag (#993).
+
 ## 1.4.95 (2026-12-25)
 
 - Stack names discovery skips (docs, test, vendor, target and the rest) are now refused up front, and a `service.json` stranded inside a skipped folder is reported with the real reason instead of being passed over silently (#1009).

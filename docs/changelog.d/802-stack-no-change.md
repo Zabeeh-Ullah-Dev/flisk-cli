@@ -1,1 +1,0 @@
-- `flisk stack --remove` and `flisk stack <name> --move` say "No change" for a resource that is already there. They no longer rewrite its `service.json`, and `--json` lists only the resources that changed (#802).

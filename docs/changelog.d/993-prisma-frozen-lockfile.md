@@ -1,1 +1,0 @@
-- Image builds no longer stop with `lockfile had changes, but lockfile is frozen` in a backend that has a `bun.lock` and Prisma, when `prisma` has another version than `@prisma/client` or is not listed at all. This hit projects made from the `saas` starter (#993).
