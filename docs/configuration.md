@@ -262,7 +262,7 @@ A short drawing of the pass and fail paths: [Smoke check](smoke.md).
 - `project`: the project name and version.
 - `phases`: all four phases (`pre_alpha`, `alpha`, `beta`, `out_of_scope`) are required, and `enabledStacks` lists the stacks assigned to each phase.
 - `optional_infra`: switches for optional platform services such as monitoring and the golden image.
-- `discovery.paths`: where Flisk looks for each service's `service.json`. `services/*/*` matches `services/<stack>/<resource>/service.json`.
+- `discovery.paths`: where Flisk looks for each service's `service.json`. `services/*/*` matches `services/<stack>/<resource>/service.json`. A folder with its own `.flisk/project.json` is another project, so its services are left out unless a path here names that folder (`swarm/*`) or `repos` clones into it.
 - `allowedHosts` (optional): hosts outside the local stack that env values may point at on purpose, such as `["api.stripe.com", "*.openai.com"]`. `flisk doctor` reports every other remote host it finds in the env (see [troubleshooting](troubleshooting.md#env-values-that-point-outside-the-local-stack)).
 - `tiltignore` (optional): edits to the generated `.tiltignore`. `extra` appends pattern lines and `exclude` removes generated ones, for example `"exclude": ["**/old-cache"]`. Generic build, log and cache names are anchored to the project root or per-service output paths, so a source folder named `logs`, `build`, `out`, `dist`, `tmp`, `temp` or `coverage` stays watched (#5387).
 

@@ -7,6 +7,7 @@ import type { DiscoveredResource, DiscoveryProblem, ResourceConfig } from "../..
 import { SERVICE_JSON, SKIP_DIRECTORIES } from "../constants.js";
 import { declaredDependsOn } from "../dependency-graph.js";
 import {
+  isNestedProject,
   isPathDiscovered,
   namesDirectoryLiterally,
   readDiscoveryPaths,
@@ -91,6 +92,7 @@ function walkServiceJsonFiles(
         }
         continue;
       }
+      if (isNestedProject(projectRoot, childSegments, discoveryPaths)) continue;
       const child = walkServiceJsonFiles(
         projectRoot,
         fullPath,

@@ -29,6 +29,7 @@ import { groupServicesByStack, hasNoOwnProcess, healthCountedResources, unhealth
 import { buildServicePorts, buildStackPorts } from "../../utils/status-ports.js";
 import { isTiltAvailable, runTilt } from "../../utils/tilt.js";
 import { tiltAnswerIsForeign, tiltVisibleResourceNames } from "../../utils/tilt-answer-owner.js";
+import { LEFT_OUT_STATE, readTiltFocus, servicesLeftOut } from "../../utils/tilt-focus.js";
 import { isForeignTilt, isOwnTilt, probeTiltPort, } from "../../utils/tilt-port-owner.js";
 import { tiltSessionIsForProject } from "../../utils/tilt-session-owner.js";
 import { getTiltPollingPort } from "../../utils/tilt-startup.js";
@@ -444,8 +445,14 @@ export async function statusAction(options, command) {
                 catch {
                     serviceStates = null;
                 }
+                const focus = await readTiltFocus(tiltPort, text);
+                if (serviceStates) {
+                    for (const name of servicesLeftOut(text, focus, all.resources)) {
+                        serviceStates[name] ??= LEFT_OUT_STATE;
+                    }
+                }
                 try {
-                    staleDisabled = findStaleDisabledResources(text, projectRoot);
+                    staleDisabled = findStaleDisabledResources(text, projectRoot, focus);
                 }
                 catch {
                     staleDisabled = [];
@@ -652,9 +659,13 @@ export async function statusAction(options, command) {
                 // A database with no process of its own is neither.
                 const notRunning = healthResources.filter((resource) => {
                     const state = states[resource.name];
-                    return !hasNoOwnProcess(resource, state) && state?.status !== "ready";
+                    return (!state?.isLeftOut && !hasNoOwnProcess(resource, state) && state?.status !== "ready");
                 });
-                if (notRunning.length === 0) {
+                const leftOut = healthResources.filter((resource) => states[resource.name]?.isLeftOut);
+                if (leftOut.length > 0 && leftOut.length === healthResources.length) {
+                    showDetail(`None of these services is part of this run: ${leftOut.map((r) => r.name).join(", ")}.`);
+                }
+                else if (notRunning.length === 0) {
                     showDetail(chalk.green("All services are healthy."));
                 }
                 else {
@@ -675,7 +686,7 @@ export async function statusAction(options, command) {
                     const noOwnProcess = hasNoOwnProcess(resource, state);
                     const isOptionalHealth = isHealthCheckOptional(resource.config);
                     let mark = chalk.yellow("…");
-                    if (noOwnProcess) {
+                    if (noOwnProcess || state.isLeftOut) {
                         mark = chalk.dim("-");
                     }
                     else if (state.status === "ready") {

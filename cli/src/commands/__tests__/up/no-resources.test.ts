@@ -1,5 +1,7 @@
 // Copyright (c) 2026 Flisk Landscape contributors
 // SPDX-License-Identifier: MIT
+
+import { setPlainErrors } from "../../../utils/last-error.js";
 import {
   afterEach,
   beforeEach,
@@ -37,6 +39,8 @@ import {
 describe("flisk up with no resources (#3781)", () => {
   beforeEach(() => {
     stubGeneratedProject();
+    // A --json run in this process leaves the one-line form on; a real process ends with it.
+    setPlainErrors(false);
   });
 
   afterEach(() => {
@@ -108,7 +112,7 @@ describe("flisk up with no resources (#3781)", () => {
         "process.exit",
       );
       const payload = JSON.parse(written.trim().split("\n")[0] as string);
-      expect(payload.data.ok).toBe(false);
+      expect(payload.data).toBeNull();
       expect(payload.errors[0].code).toBe("NO_RESOURCES");
       expect(payload.errors[0].message).toContain("no resources yet");
       expect(payload.errors[0].suggestions).toEqual([

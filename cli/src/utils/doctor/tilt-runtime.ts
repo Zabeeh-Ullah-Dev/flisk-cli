@@ -10,6 +10,7 @@ import { formatCount } from "../formatting.js";
 import { resolveRuntimeTiltPort } from "../host-port-config.js";
 import { findProjectRoot } from "../paths.js";
 import { discoverResources, discoverResourcesFromRoot } from "../services.js";
+import { focusedServices, hasDisabledResource, parseTiltFocus } from "../tilt-focus.js";
 import {
   findForeignTiltOnPort,
   findTiltPortOwner,
@@ -28,6 +29,9 @@ import {
   projectConfigEnablesVerdaccio,
   runHostCommand,
 } from "./process.js";
+
+/** Steps the Tiltfile adds next to a service, as resources of their own. */
+const HELPER_SUFFIXES = ["-config-gen", "-typecheck", "-image", "-done"];
 
 export interface TiltResourceFailure {
   name: string;
@@ -74,10 +78,14 @@ interface TiltUiResourceItem {
  * `docker compose up --no-build` triggers that a healthy focused run leaves
  * Disabled by design, so counting them sends callers to restart a stack that
  * needs no restart (flisk#3660).
+ *
+ * `focus` is what the running Tilt was asked to start ({@link parseTiltFocus}). With it, only the services it covers are
+ * expected: `flisk up --only web` leaves the others Disabled on purpose (#982).
  */
 export function findStaleDisabledResources(
   jsonText: string,
   projectRoot: string | null = findProjectRoot(),
+  focus: readonly string[] | null = null,
 ): string[] {
   let items: TiltUiResourceItem[] = [];
   try {
@@ -126,7 +134,7 @@ export function findStaleDisabledResources(
       )) {
         const listBody = match[1] ?? match[2] ?? "";
         for (const itemMatch of listBody.matchAll(/['"]([^'"]+)['"]/g)) {
-          if (itemMatch[1]) {
+          if (itemMatch[1] && !focus) {
             expectedEnabled.add(itemMatch[1]);
             focusTargets.add(itemMatch[1]);
           }
@@ -147,7 +155,14 @@ export function findStaleDisabledResources(
     expectedEnabled.add("postgres");
   }
 
-  if (projectRoot) {
+  if (projectRoot && focus) {
+    try {
+      const focused = focusedServices(focus, discoverResourcesFromRoot(projectRoot));
+      for (const name of focused) expectedEnabled.add(name);
+    } catch {
+      // Ignore discovery errors outside a valid project root.
+    }
+  } else if (projectRoot) {
     const specMasterPath = join(projectRoot, ".flisk", ".flisk-out", "spec.master");
     if (existsSync(specMasterPath)) {
       try {
@@ -201,20 +216,17 @@ export function findStaleDisabledResources(
         // Ignore discovery errors outside a valid project root.
       }
     }
-
-    if (projectConfigEnablesVerdaccio(projectRoot)) {
-      expectedEnabled.add("verdaccio");
-    }
   }
+  if (projectRoot && projectConfigEnablesVerdaccio(projectRoot)) expectedEnabled.add("verdaccio");
 
   for (const baseName of [...expectedEnabled, ...enabledNames]) {
     if (baseName === "(Tiltfile)") continue;
-    for (const suffix of ["-config-gen", "-typecheck", "-image", "-done"]) {
+    for (const suffix of HELPER_SUFFIXES) {
       expectedEnabled.add(`${baseName}${suffix}`);
     }
   }
 
-  return items
+  const disabled = items
     .filter((item) => {
       const name = item.metadata?.name;
       return Boolean(
@@ -225,6 +237,10 @@ export function findStaleDisabledResources(
       );
     })
     .map((item) => item.metadata?.name as string);
+  // `orders-done` and `orders-config-gen` are steps of `orders`: name the service people know, once.
+  return disabled.filter(
+    (name) => !disabled.some((base) => HELPER_SUFFIXES.some((suffix) => name === base + suffix)),
+  );
 }
 
 /**
@@ -508,7 +524,22 @@ export function checkTiltResourceHealth(
     };
   }
 
-  const staleDisabled = findStaleDisabledResources(jsonText, projectRoot);
+  let focus: string[] | null = null;
+  try {
+    const args = ["get", "tiltfiles", "-o", "json", "--port", String(tiltPort)];
+    focus = hasDisabledResource(jsonText)
+      ? parseTiltFocus(
+          runHostCommand(exec, "tilt", args, `tilt ${args.join(" ")}`, {
+            stdio: "pipe",
+            encoding: "utf-8",
+            timeout: EXEC_TIMEOUT_MS,
+          }),
+        )
+      : null;
+  } catch {
+    // An unreadable answer means the run is taken as not limited.
+  }
+  const staleDisabled = findStaleDisabledResources(jsonText, projectRoot, focus);
 
   if (parsed.failures.length === 0) {
     if (staleDisabled.length > 0) {

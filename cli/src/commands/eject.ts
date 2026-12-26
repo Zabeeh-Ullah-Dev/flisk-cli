@@ -15,7 +15,7 @@ import {
 import { errorFactories, FliskError, runCommand } from "../utils/errors.js";
 import { enforceFliskVersionGate } from "../utils/flisk-version-gate.js";
 import { runJsonCommand } from "../utils/json-command.js";
-import { isNativeContainerService } from "../utils/native-container.js";
+import { isNativeContainerService, nativeContainerPort } from "../utils/native-container.js";
 import { isNativeProject } from "../utils/native-service.js";
 import { findProjectRoot } from "../utils/paths.js";
 import { addProjectOption } from "../utils/project-resolution.js";
@@ -71,6 +71,8 @@ interface LocalServiceRow {
   /** Set for a ready-made `image` container started next to the local processes. */
   image?: string;
   port: string;
+  /** The port the image listens on, when it is not `port`. */
+  containerPort?: number;
 }
 
 /**
@@ -108,7 +110,7 @@ export function nativeEjectedContent(services: readonly LocalServiceRow[]): stri
       const runCommand =
         service.image !== undefined
           ? hasNumericPort
-            ? `docker run -p 127.0.0.1:${portTrimmed}:${portTrimmed} ${service.image}`
+            ? `docker run -p 127.0.0.1:${portTrimmed}:${service.containerPort ?? portTrimmed} ${service.image}`
             : `docker run ${service.image}`
           : (service.command ?? "");
       const portCell = escapeMarkdownTableCell(service.port);
@@ -160,7 +162,14 @@ function localServiceRows(resources: readonly DiscoveredResource[]): LocalServic
       return [{ name: resource.name, command, port: portText }];
     }
     if (isNativeContainerService(resource)) {
-      return [{ name: resource.name, image: String(config.image), port: portText }];
+      return [
+        {
+          name: resource.name,
+          image: String(config.image),
+          port: portText,
+          containerPort: nativeContainerPort(config as Record<string, unknown>),
+        },
+      ];
     }
     return [];
   });

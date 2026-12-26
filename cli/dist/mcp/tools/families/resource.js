@@ -81,6 +81,7 @@ export const resourceRestartArgs = argSpec(["restart"], [
         arg: "waitSeconds",
         as: "number",
         default: 60,
+        schema: { minimum: 0, maximum: 300 },
         description: "Local-process stacks: how long to wait for the service to be ready again (default 60, max 300; 0 returns once the restart has begun)",
     }),
     option("--rebuild", {
@@ -111,6 +112,16 @@ function restartCliTimeoutMs(cwd, resourceName, rebuild = false) {
         return resolveRestartCliTimeoutMs();
     }
 }
+function restartWaitSeconds(value) {
+    if (value === undefined)
+        return 60;
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+        throw new FliskError("waitSeconds must be a non-negative finite number", [
+            "Pass waitSeconds as a number such as 60, or omit it for the default (60)",
+        ]);
+    }
+    return Math.min(value, 300);
+}
 /** The `resource_restart` row's handler: a `flisk restart` whose CLI timeout follows the resource's stop grace period. */
 export const resourceRestartRun = ({ run }) => async (args, signal) => {
     const resource = optionalName(args.resource, "resource");
@@ -121,7 +132,7 @@ export const resourceRestartRun = ({ run }) => async (args, signal) => {
     }
     const cwd = projectPath(args.projectPath);
     const rebuild = flag(args.rebuild, "rebuild");
-    const waitSeconds = typeof args.waitSeconds === "number" ? Math.min(Math.max(args.waitSeconds, 0), 300) : 60;
+    const waitSeconds = restartWaitSeconds(args.waitSeconds);
     const cliArgs = resourceRestartArgs.build({ ...args, waitSeconds });
     return toToolResult(await run(cliArgs, {
         cwd,

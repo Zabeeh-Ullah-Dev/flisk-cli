@@ -1,0 +1,1 @@
+- A folder with its own `.flisk/project.json` inside a project is no longer part of that project, so `flisk project swarm` inside a project does not add its services to yours. To keep such a folder, name it in `discovery.paths` (`swarm/*`); folders that `repos` clones into stay included (#118).

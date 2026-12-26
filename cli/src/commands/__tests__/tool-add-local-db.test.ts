@@ -243,3 +243,49 @@ describe("flisk resource: the shared Postgres in a local-process project (#549)"
     expect(existsSync(join(root, "services", "app", "db", "service.json"))).toBe(true);
   });
 });
+
+describe("flisk tool add: the same tool twice in a local-process project (#526)", () => {
+  const add = (root: string, ...args: string[]) => {
+    const result = runFlisk(["resource", ...args, "--yes"], { cwd: root });
+    const output = result.stdout + result.stderr;
+    expect(result.status, output).toBe(0);
+    return output;
+  };
+  const manifest = (root: string, name: string) =>
+    JSON.parse(readFileSync(join(root, "services", "app", name, "service.json"), "utf-8"));
+
+  it("gives the second MySQL and the second Mailpit inbox free ports, and flisk up accepts them", () => {
+    const root = createTempProject({
+      projectJson: { project: { name: "shop", version: "1.0.0" } },
+      stacks: { app: nativeServices },
+    });
+    const mysql = ["--type", "database", "--framework", "mysql"];
+    const mailpit = ["--type", "mail", "--framework", "mailpit"];
+    add(root, "db", ...mysql);
+    const output = add(root, "db2", ...mysql);
+    expect(output).toContain("Port 3306 is taken, so db2 gets port 3307");
+    expect(output).toContain("MYSQL_URL=mysql://root:flisk@127.0.0.1:3307/app");
+    add(root, "mail", ...mailpit);
+    expect(add(root, "mail2", ...mailpit)).toContain("UI: http://127.0.0.1:8026");
+
+    expect(manifest(root, "db").port).toBe(3306);
+    expect(manifest(root, "db2").port).toBe(3307);
+    expect(manifest(root, "mail").extraPorts).toEqual([{ port: 8025 }]);
+    expect(manifest(root, "mail2")).toMatchObject({
+      port: 1026,
+      extraPorts: [{ port: 8025, hostPort: 8026 }],
+    });
+    const up = runFlisk(["up", "--dry-run"], { cwd: root });
+    expect(up.stdout + up.stderr).not.toContain("both use port");
+  });
+
+  it("keeps the usual port in a Docker project, where nothing publishes it", () => {
+    const root = createTempProject({
+      projectJson: { project: { name: "shop", version: "1.0.0" } },
+      stacks: { app: { api: { appName: "api", appType: "backend", port: 4000 } } },
+    });
+    add(root, "db", "--type", "database", "--framework", "mysql");
+    add(root, "db2", "--type", "database", "--framework", "mysql");
+    expect(manifest(root, "db2").port).toBe(3306);
+  });
+});

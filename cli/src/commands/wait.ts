@@ -27,6 +27,7 @@ import {
 import { isStartupStalled } from "../utils/startup-report.js";
 import { isTiltAvailable } from "../utils/tilt.js";
 import { tiltAnswerIsForeign } from "../utils/tilt-answer-owner.js";
+import { readTiltFocus, servicesLeftOut } from "../utils/tilt-focus.js";
 import { getTiltPollingPort } from "../utils/tilt-startup.js";
 import {
   getDisabledHealthResourceNames,
@@ -115,6 +116,10 @@ export const waitCommand = new Command("wait")
       const deferred = getDeferredResourceNames(resources);
 
       let lastTiltText: string | null = null;
+      let focus: string[] | null = null;
+      // A service named on the command line is always waited for, even when the run left it out.
+      const leftOutOf = (text: string): Set<string> =>
+        services.length > 0 ? new Set() : servicesLeftOut(text, focus, resources);
       const snapshot = async (): Promise<ServiceWaitSnapshot> => {
         if (native && projectRoot) {
           const run = readNativeRunState(projectRoot);
@@ -161,6 +166,8 @@ export const waitCommand = new Command("wait")
             foreign = true;
             return null;
           }
+          // Asked with every answer: a wait may start before `flisk up` does, and Tilt's arguments may change.
+          if (services.length === 0) focus = await readTiltFocus(tiltPort, text);
           lastTiltText = text;
           return text;
         };
@@ -170,7 +177,10 @@ export const waitCommand = new Command("wait")
           deferred,
           disabledHealth: getDisabledHealthResourceNames(resources),
           probeCannotRun: healthProbeCannotRun,
-          expected: selected.filter((name) => !deferred.has(name)),
+          expected: (text) => {
+            const leftOut = leftOutOf(text);
+            return selected.filter((name) => !deferred.has(name) && !leftOut.has(name));
+          },
           isStalled: (text) => isStartupStalled(text, runtimeDependencies(resources), deferred),
           fetchJson,
         });
@@ -192,7 +202,8 @@ export const waitCommand = new Command("wait")
           };
         }
         // `waitForTiltResourcesReady` already did the bounded polling, so a second look cannot help.
-        return { states, readiness, settled: true };
+        const leftOut = lastTiltText ? leftOutOf(lastTiltText) : undefined;
+        return { states, readiness, settled: true, leftOut };
       };
 
       const result = await waitForServices(resources, services, timeoutSeconds, {

@@ -239,5 +239,11 @@ export declare function isInfraResourceType(type: string): type is InfraResource
 export declare function frameworksOfType(type: string): readonly string[];
 /** The framework a preset type runs when `--framework` is left out; undefined for `database` (the shared Postgres). */
 export declare function defaultFrameworkOfType(type: string): string | undefined;
-/** The service.json of an infrastructure preset. `image` replaces the pinned image (for example redis:8-alpine). */
-export declare function createInfraServiceJson(name: string, stack: string, framework: InfraFramework, image?: string): Record<string, unknown>;
+/**
+ * The service.json of an infrastructure preset. `image` replaces the pinned image (for example redis:8-alpine). `ports` are the
+ * ports on this computer when the usual ones are taken (local-process projects only): `port`, and one per `uiPorts` entry.
+ */
+export declare function createInfraServiceJson(name: string, stack: string, framework: InfraFramework, image?: string, ports?: {
+    port?: number;
+    uiPorts?: Readonly<Record<number, number>>;
+}): Record<string, unknown>;

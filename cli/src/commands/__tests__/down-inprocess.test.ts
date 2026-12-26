@@ -357,7 +357,7 @@ describe("flisk down (in-process)", () => {
     });
 
     it("--purge skips tilt down but still purges", async () => {
-      const run = await runDown(["--purge"]);
+      const run = await runDown(["--purge", "--yes"]);
 
       expect(tilt.runTilt).not.toHaveBeenCalled();
       expect(cleanup.stopProjectTiltUp).not.toHaveBeenCalled();
@@ -688,7 +688,7 @@ describe("flisk down (in-process)", () => {
       it("a real stop prints the note after naming the stopped services", async () => {
         native.stopNativeRun.mockResolvedValue({ wasRunning: true, services: ["api"] });
 
-        const run = await runDown(["--purge"]);
+        const run = await runDown(["--purge", "--yes"]);
 
         expect(native.stopNativeRun).toHaveBeenCalledWith(root);
         expect(run.stdout).toContain("Stopped local processes: api");
@@ -736,7 +736,7 @@ describe("flisk down (in-process)", () => {
         });
         native.stopNativeRun.mockResolvedValue({ wasRunning: false, services: [] });
 
-        const run = await runDown(["--purge"]);
+        const run = await runDown(["--purge", "--yes"]);
 
         expect(run.stdout).toContain(
           "--purge only applies to Docker/Tilt projects; nothing was removed from Docker.",
@@ -771,9 +771,7 @@ describe("flisk down (in-process)", () => {
     expect(cleanup.stopProjectTiltUp).toHaveBeenCalledWith(
       join(root, ".flisk/.flisk-out/Tiltfile"),
     );
-    expect(cleanup.waitForTiltUpExit).toHaveBeenCalledWith(
-      join(root, ".flisk/.flisk-out/Tiltfile"),
-    );
+    expect(cleanup.waitForTiltUpExit).toHaveBeenCalledWith([1234, 5678]);
     expect(run.stdout).toContain("Stopped tilt up (pid 1234, 5678).");
     expect(run.stdout).toContain("Running: tilt down -f .flisk/.flisk-out/Tiltfile");
     const [subcommand, args, options] = tilt.runTilt.mock.calls[0] as unknown as [

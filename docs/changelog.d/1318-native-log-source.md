@@ -1,1 +1,0 @@
-- `flisk logs --json` now reports `source: "runtime"` on lines from local-process services (#1318).

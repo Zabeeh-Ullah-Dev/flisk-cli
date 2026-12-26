@@ -225,6 +225,16 @@ def discovery_patterns() -> List[str]:
         return []
 
 
+def repo_dirs() -> List[str]:
+    """The folders `repos` in .flisk/project.json clones into: their services belong to this project."""
+    try:
+        with open(find_project_root() / ".flisk" / "project.json", "r") as f:
+            repos = json.load(f).get("repos", [])
+        return [repo["dir"].strip() for repo in repos if isinstance(repo, dict) and isinstance(repo.get("dir"), str)]
+    except (IOError, OSError, ValueError, AttributeError, TypeError):
+        return []
+
+
 def discovery_scan_roots() -> List[str]:
     """Directories to scan for service.json, from `discovery.paths` in .flisk/project.json (globs like `services/*/*`)."""
     patterns = discovery_patterns()
@@ -323,12 +333,20 @@ def _relative_to_root(path: str, root: str) -> str:
     return path
 
 
+def _is_nested_project(segments: List[str]) -> bool:
+    """A folder with its own .flisk/project.json is another project. `../shared` is not inside this one."""
+    if segments[0] == "..":
+        return False
+    return find_project_root().joinpath(*segments, ".flisk", "project.json").is_file()
+
+
 def _is_skipped_manifest(path: str, patterns: List[str], root: str) -> bool:
     segments = _segments(_relative_to_root(path, root))
     for i in range(len(segments) - 1):  # the last segment is service.json
-        if segments[i] in SKIP_DIRECTORIES and not _names_directory_literally(
-            segments[: i + 1], patterns
-        ):
+        directory = segments[: i + 1]
+        if segments[i] in SKIP_DIRECTORIES and not _names_directory_literally(directory, patterns):
+            return True
+        if _is_nested_project(directory) and not _names_directory_literally(directory, patterns + repo_dirs()):
             return True
     return False
 

@@ -153,6 +153,56 @@ describe("projectArtifacts", () => {
     writeFileSync(join(projectRoot, ".flisk", "project.json"), "{not json");
     expect(projectArtifacts(projectRoot)).toBeUndefined();
   });
+
+  it("keeps the Postgres data volume when this checkout is the sole root (#984)", () => {
+    registry.readProjectRecords.mockReturnValue([
+      {
+        name: "test-project",
+        stacks: ["app"],
+        roots: [projectRoot],
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      },
+    ]);
+    purge.listProjectArtifacts.mockReturnValue({
+      containers: [],
+      volumes: ["test-project-database-management_test_project_postgres_data"],
+      networks: [],
+      images: [],
+    });
+
+    const found = projectArtifacts(projectRoot);
+    expect(found?.sharedVolumeProtected).toBe(false);
+    expect(found?.artifacts.volumes).toEqual([
+      "test-project-database-management_test_project_postgres_data",
+    ]);
+  });
+
+  it.each([
+    ["protects the shared Postgres volume when another checkout root exists (#4698)", true],
+    ["does not count a recorded checkout whose folder is gone (#984)", false],
+  ])("%s", (_name, exists) => {
+    const other = exists ? makeDownTempProject() : join(projectRoot, "deleted-checkout");
+    registry.readProjectRecords.mockReturnValue([
+      {
+        name: "test-project",
+        stacks: ["app"],
+        roots: [other, projectRoot],
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      },
+    ]);
+    purge.listProjectArtifacts.mockReturnValue({
+      containers: [],
+      volumes: ["test-project-database-management_test_project_postgres_data"],
+      networks: [],
+      images: [],
+    });
+
+    const found = projectArtifacts(projectRoot);
+    const volume = "test-project-database-management_test_project_postgres_data";
+    expect(found?.sharedVolumeProtected).toBe(exists);
+    expect(found?.artifacts.volumes).toEqual(exists ? [] : [volume]);
+    expect(found?.protectedVolumes).toEqual(exists ? [volume] : []);
+  });
 });
 
 describe("describeArtifacts", () => {

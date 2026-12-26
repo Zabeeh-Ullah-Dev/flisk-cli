@@ -239,6 +239,6 @@ flisk down --prune-networks
 | `-f, --force` | Accepted for script compatibility; has no effect. |
 | `--prune-networks` | Removes project Docker networks that have no attached containers (the default). |
 | `--no-prune-networks` | Keeps the project's Docker networks. |
-| `--purge` | Also deletes the project's Docker volumes (Postgres data), networks and images: `<project>-*` Compose volumes, `<project>_*` networks and service images, `<project>-l*` golden tags. |
+| `--purge` | Drops this checkout's databases, then deletes the project's Docker volumes, networks and images. Asks first unless `--yes` is given: `<project>-*` Compose volumes, `<project>_*` networks and service images, `<project>-l*` golden tags. |
 | `--dry-run` | Displays what would be stopped without killing processes or containers. |
 | `--json` | Emits a single JSON result object on stdout. |

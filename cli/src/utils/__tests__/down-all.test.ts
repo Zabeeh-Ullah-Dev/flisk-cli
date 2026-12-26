@@ -199,7 +199,7 @@ describe("down --all stopping", () => {
       expect(result).toEqual({ ok: true, stopped: ["tilt up (pid 101)", "compose shop"] });
       expect(stopTilt).toHaveBeenCalledWith(tiltfile, "darwin", expect.any(Function));
       expect(stopCompose).toHaveBeenCalledWith(root, expect.any(Function));
-      expect(waitForTilt).toHaveBeenCalledWith(tiltfile);
+      expect(waitForTilt).toHaveBeenCalledWith([101]);
       expect([digest(tiltfile), digest(composeFile)]).toEqual(before);
     } finally {
       rmSync(root, { recursive: true, force: true });

@@ -65,7 +65,7 @@ Use `flisk up`; you do not run `docker compose up` on a Flisk project. For a con
 
 ## flisk down vs flisk down --purge
 
-`flisk down` stops the stack and keeps your data; `flisk down --purge` also deletes the project's Docker volumes (the database data), networks and images. After a plain `flisk down`, the next `flisk up` starts Postgres on the same volume. Use `--purge` for a project you are done with, or to start from an empty database. Run `flisk down --purge --dry-run` first to list what it would delete. See [local data](data.md#does-it-survive-flisk-down).
+`flisk down` stops the stack and keeps your data; `flisk down --purge` also deletes the project's Docker volumes (the database data), networks and images. After a plain `flisk down`, the next `flisk up` starts Postgres on the same volume. Use `--purge` for a project you are done with, or to start from an empty database. It asks before it deletes; scripts need `--yes`. Run `flisk down --purge --dry-run` first to list what it would delete. See [local data](data.md#does-it-survive-flisk-down).
 
 ## flisk doctor vs flisk config verify
 

@@ -113,12 +113,18 @@ export interface GenerateMasterConfigsOptions {
 export declare function generateMasterConfigs(projectRoot: string, options?: GenerateMasterConfigsOptions): Promise<void>;
 export declare function isTestFile(filePath: string): boolean;
 export declare function findCliAssetRoot(): string | null;
+/** Says why a committed script that differs from Flisk's own was left alone, and how to replace it. */
+export declare function describeKeptRuntimeAsset(file: string): string;
 export type RuntimeAssetStatus = "new" | "updated" | "kept" | "unchanged";
 /** How one project runtime asset file compares against the engine copy (#354). */
 export interface RuntimeAssetChange {
     file: string;
     status: RuntimeAssetStatus;
     lineDiff: number;
+    /** Set on an `updated` git-tracked file that nobody edited: it is a version an earlier Flisk release shipped. */
+    replacesCommittedCopy?: true;
+    /** Set when the project's `install-deps.sh` runs `bun install --ignore-scripts`, which an update leaves in place. */
+    keepsIgnoreScripts?: true;
 }
 export interface ProjectRuntimeAssetsResult {
     copiedDirs: string[];
@@ -133,7 +139,8 @@ export declare function planProjectRuntimeAssets(projectRoot: string, options?: 
 }): RuntimeAssetChange[];
 /**
  * Syncs project runtime assets from the CLI package into the project root. Git-tracked files whose
- * contents differ from the engine copy are preserved unless `force` is true (#354).
+ * contents differ from the engine copy are preserved unless `force` is true (#354) or they are an unedited copy from
+ * another Flisk release. Those are updated, because an outdated script can stop working with the current images.
  */
 export declare function syncProjectRuntimeAssets(projectRoot: string, options?: {
     force?: boolean;

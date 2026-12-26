@@ -59,7 +59,7 @@ export async function waitForTiltResourcesReady(
     fetchLogs?: (port: number, name: string) => Promise<string | null>;
     deferred?: Set<string>;
     /** Resource names that must be present, enabled, and ready (a `--only` selection). */
-    expected?: string[];
+    expected?: string[] | ((jsonText: string) => string[]);
     /** Called with Tilt's JSON while something has failed: true means nothing left pending can still progress. */
     isStalled?: (jsonText: string) => boolean;
     /** Resource names whose health checks are disabled. */
@@ -118,7 +118,7 @@ export async function waitForTiltResourcesReady(
         const evaluation = evaluateTiltReadiness(
           text,
           deferred,
-          options.expected,
+          typeof options.expected === "function" ? options.expected(text) : options.expected,
           disabledHealth,
           probeCannotRun,
           optionalHealth,

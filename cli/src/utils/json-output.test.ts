@@ -72,9 +72,18 @@ describe("createJsonEmitter", () => {
     emit({ ok: false }, [{ code: "E1", message: "boom" }]);
 
     const writes = readWrites();
-    expect(JSON.parse(writes[0]).errors).toEqual([
-      { code: "E1", message: "boom", suggestions: [] },
-    ]);
+    expect(JSON.parse(writes[0])).toEqual({
+      schemaVersion: 1,
+      data: null,
+      errors: [{ code: "E1", message: "boom", suggestions: [] }],
+    });
+  });
+
+  it("keeps the data of a failure that reports more than ok", () => {
+    const { emit } = createTrackedEmitter("UP_FAILED", "flisk up");
+    emit({ ok: false, failures: [] }, [{ code: "E1", message: "boom" }]);
+
+    expect(JSON.parse(readWrites()[0]).data).toEqual({ ok: false, failures: [] });
   });
 
   it("only emits once even if called multiple times", () => {
@@ -93,7 +102,7 @@ describe("createJsonEmitter", () => {
     const writes = readWrites();
     expect(writes).toHaveLength(1);
     const parsed = JSON.parse(writes[0]);
-    expect(parsed.data).toEqual({ ok: false });
+    expect(parsed.data).toBeNull();
     expect(parsed.errors[0]).toEqual({
       code: "UP_FAILED",
       message: "flisk up exited with code 1",

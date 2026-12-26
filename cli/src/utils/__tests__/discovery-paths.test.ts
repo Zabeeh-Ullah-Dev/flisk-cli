@@ -136,6 +136,21 @@ describe("discovery paths", () => {
       expect(isPathDiscovered(root, "services/shop", patterns)).toBe(false);
     });
 
+    it("leaves a nested project out unless a pattern or repos names its folder (#118)", () => {
+      mkdirSync(join(root, "services", "shop", ".flisk"), { recursive: true });
+      writeFileSync(join(root, "services", "shop", ".flisk", "project.json"), "{}");
+      const api = "services/shop/api";
+      expect(isPathDiscovered(root, api, ["services/*/*"])).toBe(false);
+      expect(isPathDiscovered(root, api, ["services/shop/*"])).toBe(true);
+      // A folder next to the project is not inside it.
+      expect(isPathDiscovered(join(root, "services", "web"), "../shop/api", ["../*/*"])).toBe(true);
+
+      mkdirSync(join(root, ".flisk"));
+      const repos = [{ url: "git@example.com:acme/shop.git", dir: "services/shop " }];
+      writeFileSync(join(root, ".flisk", "project.json"), JSON.stringify({ repos }));
+      expect(isPathDiscovered(root, api, ["services/*/*"])).toBe(true);
+    });
+
     it("returns false when pattern list is empty", () => {
       expect(isPathDiscovered(root, "services/shop/orders-api", [])).toBe(false);
     });

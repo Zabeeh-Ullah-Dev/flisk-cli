@@ -67,11 +67,13 @@ function run(loop: string, failures: number): { status: number | null; calls: nu
 
 describe("the explicit Prisma install is time-boxed and retried too", () => {
   const loop = () => installLoop(PRISMA_CLI_SOURCE, /bun add\b[^;]*prisma@/);
-  it("keeps the Prisma add production-only", () => {
+  it("keeps devDependencies out of the Prisma add without freezing the lockfile", () => {
     const add =
       /bun add\b[^;]*/.exec(runLine(PRISMA_CLI_SOURCE, /bun add\b[^;]*prisma@/))?.[0] ?? "";
     expect(add).toMatch(/\bprisma@/);
-    expect(add).toMatch(/(?:^|\s)--production(?:\s|$)/);
+    expect(add).toMatch(/(?:^|\s)--omit=dev(?:\s|$)/);
+    // --production also freezes bun.lock with Bun 1.4, and the add then fails on another version (#993).
+    expect(add).not.toMatch(/(?:^|\s)(?:--production|-p|--frozen-lockfile)(?:\s|$)/);
   });
 
   it("time-boxes each attempt", () => {

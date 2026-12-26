@@ -418,7 +418,7 @@ flisk up --json &                # one JSON object when ready; Tilt keeps runnin
 
 | Flag | Effect |
 | --- | --- |
-| `--only <services...>` | Start only these services, plus their `dependsOn` services and shared infrastructure. With a stack, names must belong to it |
+| `--only <services...>` | Start only these services, plus their `dependsOn` services and shared infrastructure. With a stack, names must belong to it. In a Docker project, `flisk status` then shows the others as `stopped (not part of this run)`, and `flisk wait` without names waits only for the services of the run |
 | `--profile <names...>` | Also start the services whose `profiles` in `service.json` include one of these names; without it they are left out. A name no service declares is refused |
 | `--env-file <path>` | Use this project env file for the run instead of .env (for example: --env-file .env.integration) |
 | `--no-gateway` | Run without gateway routing (no Traefik). Needs `"capabilities": { "gateway": false }` in `.flisk/project.json`; regenerates `.flisk/.flisk-out/` from it |
@@ -447,11 +447,11 @@ flisk up --json &                # one JSON object when ready; Tilt keeps runnin
 | `--prune-networks` | Remove this project's Docker networks that no container uses (the default since #3650; `--no-prune-networks` keeps them; Docker/Tilt projects only) |
 | `--prune-cache [age]` | Also prune Docker build cache (shared across all projects on this machine; default age: 24h). In JSON or non-TTY mode, pass `--yes` to confirm; native shutdown skips pruning |
 | `--cache-until <age>` | With --prune-cache: age filter for prune (e.g. 24h, 168h, 7d; default: 24h) |
-| `--purge` | Also delete this project's Docker volumes (database data), networks and images (Docker/Tilt projects only) |
+| `--purge` | Also drop this checkout's databases and delete this project's Docker volumes, networks and images. Asks first; scripts need `--yes` (Docker/Tilt projects only). [What is kept](data.md#does-it-survive-flisk-down) |
 | `--project <path>` | Stop the Flisk project in that folder, from any folder |
 | `--dry-run` | Show what would stop |
 | `--json` | One JSON object on stdout |
-| `-y`, `--yes` | Skip the cache-pruning confirmation |
+| `-y`, `--yes` | Skip the questions of `--purge` and `--prune-cache` |
 | `-v`, `--verbose` | More output |
 
 Outside a project folder and without `--project`, `flisk down` stops the Flisk project whose `tilt up` is running, when there is exactly one. With several running, it lists them and asks for `--project`.

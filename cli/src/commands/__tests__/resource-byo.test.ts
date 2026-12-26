@@ -584,7 +584,7 @@ describe("bring-your-own resource type", () => {
         exit.mockClear();
         clearDiscoveryCache();
         await upCommand.parseAsync(["node", "flisk", ...args], { from: "node" }).catch(() => {});
-        expect(exit).toHaveBeenCalledWith(1);
+        expect(exit).toHaveBeenCalledWith(2);
         expect(emitted).toHaveLength(1);
         expect(emitted[0]?.data).toEqual({ ok: false });
         expect(emitted[0]?.errors?.[0]).toMatchObject({

@@ -10,6 +10,8 @@ interface LocalServiceRow {
     /** Set for a ready-made `image` container started next to the local processes. */
     image?: string;
     port: string;
+    /** The port the image listens on, when it is not `port`. */
+    containerPort?: number;
 }
 /**
  * The EJECTED.md guide for a project whose services run as local processes, with optional ready-made `image`

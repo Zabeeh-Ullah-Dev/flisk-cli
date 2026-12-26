@@ -185,6 +185,20 @@ class TestGetCurrentServices:
         
         assert services == []
     
+    def test_skips_a_nested_project_unless_repos_declares_it(self, temp_workspace, monkeypatch):
+        """A folder with its own .flisk/project.json is another project (flisk#118)."""
+        monkeypatch.setenv("FLISK_PROJECT_ROOT", os.getcwd())
+        for folder in [".", "services/shop/orders", "services/shop/other"]:
+            Path(folder, ".flisk").mkdir(parents=True)
+            Path(folder, ".flisk", "project.json").write_text("{}")
+            Path(folder, "service.json").touch()
+
+        assert get_current_services("services") == []
+
+        repos = [{"url": "git@example.com:acme/orders.git", "dir": "services/shop/orders "}]
+        Path(".flisk/project.json").write_text(json.dumps({"repos": repos}))
+        assert get_current_services("services") == ["services/shop/orders/service.json"]
+
     def test_nonexistent_root(self, temp_workspace):
         """Test when scan root doesn't exist."""
         services = get_current_services("nonexistent/path")

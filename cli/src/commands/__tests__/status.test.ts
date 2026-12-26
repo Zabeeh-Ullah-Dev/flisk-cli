@@ -11,6 +11,7 @@ import type { PlatformServiceReport } from "../../utils/capabilities.js";
 import { clearDiscoveryCache } from "../../utils/discovery-context.js";
 import { sampleServiceUsage } from "../../utils/service-usage.js";
 import { isTiltAvailable, runTilt } from "../../utils/tilt.js";
+import { readTiltFocus } from "../../utils/tilt-focus.js";
 import { findTiltPortOwner, probeTiltPort } from "../../utils/tilt-port-owner.js";
 import { tiltGetSession, tiltGetUiResources } from "../../utils/up-readiness.js";
 import { projectCommand } from "../project.js";
@@ -37,6 +38,11 @@ vi.mock("../../utils/up-readiness.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../utils/up-readiness.js")>()),
   tiltGetSession: vi.fn(),
   tiltGetUiResources: vi.fn(),
+}));
+
+vi.mock("../../utils/tilt-focus.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../utils/tilt-focus.js")>()),
+  readTiltFocus: vi.fn(async () => null),
 }));
 
 // Usage sampling is exercised with fake ps/docker output in its own unit tests; here it only needs to be observable.
@@ -583,6 +589,33 @@ describe("flisk status", () => {
       });
       expect(byName.invoices).toMatchObject({ status: "ready" });
       expect(byName["report-job"]).toMatchObject({ status: "unknown" });
+    });
+
+    it("shows services that up --only left out as stopped, not as a problem (#982)", async () => {
+      const items = ["orders-api", "orders-web", "invoices"].map((name) => ({
+        metadata: { name },
+        status: {
+          updateStatus: name === "orders-api" ? "ok" : "none",
+          runtimeStatus: name === "orders-api" ? "ok" : "none",
+          disableStatus: { state: name === "orders-api" ? "Enabled" : "Disabled" },
+        },
+      }));
+      vi.mocked(tiltGetUiResources).mockResolvedValue(JSON.stringify({ items }));
+      vi.mocked(readTiltFocus).mockResolvedValue(["orders-api"]);
+
+      const data = JSON.parse(await runStatus(["--json"])).data;
+      expect(data.tilt.staleDisabled).toEqual([]);
+      expect(data.unhealthy).toEqual([]);
+      const web = data.resources.find((r: { name: string }) => r.name === "orders-web");
+      expect(web).toMatchObject({ status: "stopped", statusReason: "not part of this run" });
+
+      const output = await runStatus([]);
+      expect(output).not.toContain("restart needed");
+      expect(output).toMatch(/- orders-web.*stopped \(not part of this run\)/);
+      expect(await runStatus(["--unhealthy"])).not.toContain("orders-web");
+      const billing = await runStatus(["--stack", "billing", "--unhealthy"]);
+      expect(billing).toContain("None of these services is part of this run: invoices");
+      vi.mocked(readTiltFocus).mockResolvedValue(null);
     });
 
     it("says so when the Tiltfile could not be reloaded, instead of showing the old graph as healthy", async () => {

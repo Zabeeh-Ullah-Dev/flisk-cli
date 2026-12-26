@@ -44,16 +44,31 @@ SKIP_DIRECTORIES = [
 
 PROJECT_ROOT = os.environ.get("FLISK_PROJECT_ROOT", ".")
 
-def _project_json_patterns():
-    """Raw discovery.paths when spec.master is absent (no config regeneration yet)."""
+def _project_json():
     if not PROJECT_ROOT:
-        return []
+        return {}
     config_path = PROJECT_ROOT + "/.flisk/project.json"
     if not file_exists(config_path):
-        return []
+        return {}
     config = read_json(config_path)
-    if type(config) != "dict":
+    return config if type(config) == "dict" else {}
+
+PROJECT_JSON = _project_json()
+
+def _repo_dirs():
+    """The folders `repos` clones into: their services belong to this project (docs/layout.md, Layout C)."""
+    repos = PROJECT_JSON.get("repos", [])
+    if type(repos) != "list":
         return []
+    result = []
+    for repo in repos:
+        if type(repo) == "dict" and type(repo.get("dir")) == "string":
+            result.append(repo.get("dir").strip())
+    return result
+
+def _project_json_patterns():
+    """Raw discovery.paths when spec.master is absent (no config regeneration yet)."""
+    config = PROJECT_JSON
     discovery = config.get("discovery", {})
     if type(discovery) != "dict":
         return []
@@ -71,6 +86,8 @@ if DISCOVERY_PATH_PATTERNS:
     DISCOVERY_PATTERNS = DISCOVERY_PATH_PATTERNS
 else:
     DISCOVERY_PATTERNS = _project_json_patterns()
+
+REPO_DIRS = _repo_dirs()
 
 def _segments(path):
     """Slash-separated segments relative to the project root, keeping leading `..`."""
@@ -115,12 +132,12 @@ def _segment_matches(pattern, text):
         states = _star_closure(pattern, nxt)
     return len(pattern) in states
 
-def names_directory_literally(segments):
-    """True when a discovery.paths pattern names the last segment literally."""
+def names_directory_literally(segments, patterns = DISCOVERY_PATTERNS):
+    """True when a pattern (discovery.paths by default) names the last segment literally."""
     last = len(segments) - 1
     if last < 0:
         return False
-    for pattern in DISCOVERY_PATTERNS:
+    for pattern in patterns:
         pattern_segments = _segments(pattern)
         if len(pattern_segments) <= last or pattern_segments[last] != segments[last]:
             continue
@@ -133,11 +150,20 @@ def names_directory_literally(segments):
             return True
     return False
 
+def _is_nested_project(segments):
+    """True when the folder has its own .flisk/project.json. A path outside this project (`../shared`) is not inside it."""
+    if segments[0] == "..":
+        return False
+    return os.path.exists("/".join([PROJECT_ROOT] + segments + [".flisk", "project.json"]))
+
 def is_skipped_path(path):
-    """True when any directory on the way to path is a default-skip folder."""
+    """True when any directory on the way to path is a default-skip folder or another Flisk project (flisk#118)."""
     segments = _segments(path)
     for i in range(len(segments)):
-        if segments[i] in SKIP_DIRECTORIES and not names_directory_literally(segments[:i + 1]):
+        directory = segments[:i + 1]
+        if segments[i] in SKIP_DIRECTORIES and not names_directory_literally(directory):
+            return True
+        if _is_nested_project(directory) and not names_directory_literally(directory, DISCOVERY_PATTERNS + REPO_DIRS):
             return True
     return False
 

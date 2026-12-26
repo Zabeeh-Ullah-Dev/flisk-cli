@@ -225,8 +225,11 @@ export function frameworksOfType(type) {
 export function defaultFrameworkOfType(type) {
     return isPresetResourceType(type) ? PRESET_RESOURCE_TYPES[type].default : undefined;
 }
-/** The service.json of an infrastructure preset. `image` replaces the pinned image (for example redis:8-alpine). */
-export function createInfraServiceJson(name, stack, framework, image) {
+/**
+ * The service.json of an infrastructure preset. `image` replaces the pinned image (for example redis:8-alpine). `ports` are the
+ * ports on this computer when the usual ones are taken (local-process projects only): `port`, and one per `uiPorts` entry.
+ */
+export function createInfraServiceJson(name, stack, framework, image, ports = {}) {
     const preset = INFRA_PRESETS[framework];
     return {
         $schema: SERVICE_MANIFEST_SCHEMA_URL,
@@ -235,7 +238,7 @@ export function createInfraServiceJson(name, stack, framework, image) {
         appType: "bring-your-own",
         framework,
         stack,
-        port: preset.port,
+        port: ports.port ?? preset.port,
         image: image ?? preset.image,
         exposeViaProxy: false,
         healthCheck: preset.healthCheck,
@@ -249,7 +252,14 @@ export function createInfraServiceJson(name, stack, framework, image) {
                 },
             }
             : {}),
-        ...(preset.uiPorts ? { extraPorts: preset.uiPorts.map((port) => ({ port })) } : {}),
+        ...(preset.uiPorts
+            ? {
+                extraPorts: preset.uiPorts.map((port) => {
+                    const hostPort = ports.uiPorts?.[port] ?? port;
+                    return hostPort === port ? { port } : { port, hostPort };
+                }),
+            }
+            : {}),
         ...(preset.dataPath ? { volumes: [{ source: `${name}-data`, target: preset.dataPath }] } : {}),
         ...(preset.params ? { params: { ...preset.params } } : {}),
         provides: Object.fromEntries(Object.entries(preset.provides).map(([key, value]) => [key, value.replace("{name}", name)])),

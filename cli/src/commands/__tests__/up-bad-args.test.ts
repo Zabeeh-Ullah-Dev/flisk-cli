@@ -118,6 +118,7 @@ describe("flisk up exits 2 for arguments the user typed wrong (#4521)", () => {
       code: "UNKNOWN_PROFILE",
     },
     { name: "an unknown service", args: ["--only", "nope", "--dry-run"], code: "UNKNOWN_SERVICE" },
+    { name: "an unknown stack", args: ["nope", "--dry-run"], code: "STACK_NOT_FOUND" },
   ])("reports $code and exits 2 for $name", ({ args, code }) => {
     const { status, code: reported } = refusal(args);
     expect(reported).toBe(code);
@@ -162,6 +163,7 @@ describe("flisk up container mode exits 2 for arguments the user typed wrong (#4
 
   it.each([
     { name: "an unknown service", args: ["--only", "nope"], code: "UNKNOWN_SERVICE" },
+    { name: "an unknown stack", args: ["nope"], code: "STACK_NOT_FOUND" },
     { name: "an unknown profile", args: ["--profile", "nope"], code: "UNKNOWN_PROFILE" },
   ])("reports $code and exits 2 for $name", ({ args, code }) => {
     const { status, code: reported } = refusal([...args, "--dry-run"]);

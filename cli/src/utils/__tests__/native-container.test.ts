@@ -3,6 +3,7 @@
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { makeResource } from "../../test-support/index.js";
+import { createInfraServiceJson } from "../infra-presets.js";
 import {
   dockerRunArgs,
   dockerRunLine,
@@ -30,6 +31,30 @@ describe("containers in a local-process run", () => {
       ),
     ).toBe(false);
     expect(isNativeContainerService(makeResource("api", "backend"))).toBe(false);
+  });
+
+  it("publishes a catalog tool's port to the port its image listens on (#527)", () => {
+    const published = (config: Record<string, unknown>) =>
+      dockerRunArgs(makeResource("db", "bring-your-own", config), options).args.filter(
+        (_, i, args) => args[i - 1] === "-p",
+      );
+    const mysql = createInfraServiceJson("db", "main", "mysql", undefined, { port: 3307 });
+    expect(published(mysql)).toEqual(["127.0.0.1:3307:3306"]);
+    // Its API and dashboard share one port, so one mapping is enough: Docker refuses the same mapping twice.
+    expect(published({ ...createInfraServiceJson("db", "main", "qdrant"), port: 6334 })).toEqual([
+      "127.0.0.1:6334:6333",
+    ]);
+    const minio = createInfraServiceJson("db", "main", "minio", undefined, {
+      port: 9001,
+      uiPorts: { 9001: 9002 },
+    });
+    expect(published(minio)).toEqual(["127.0.0.1:9001:9000", "127.0.0.1:9002:9001"]);
+    // An image outside the catalog, or a tool told to listen elsewhere, listens on `port`.
+    expect(published({ image: "acme/db", port: 3307 })).toEqual(["127.0.0.1:3307:3307"]);
+    const redis = createInfraServiceJson("db", "main", "redis", undefined, { port: 6380 });
+    expect(
+      published({ ...redis, container: { command: ["redis-server", "--port", "6380"] } }),
+    ).toEqual(["127.0.0.1:6380:6380"]);
   });
 
   it("names one container per project and service", () => {

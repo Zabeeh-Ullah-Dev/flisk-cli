@@ -4,7 +4,13 @@ import { execFileSync } from "node:child_process";
 import { isAbsolute, relative, resolve } from "node:path";
 import type { DiscoveredResource } from "../types/index.js";
 import { expandEnvValue } from "./env-expand.js";
-import { healthCheckPathOf, isHealthCheckDisabled } from "./service-manifest-health.js";
+import { INFRA_PRESETS, type InfraPreset, isInfraFramework } from "./infra-presets.js";
+import {
+  healthCheckPathOf,
+  isHealthCheckDisabled,
+  type ReadinessProbe,
+  readinessProbeOf,
+} from "./service-manifest-health.js";
 
 /**
  * Containers in a local-process run (mixed runtime). A project whose app runs as local processes often keeps its database and
@@ -13,8 +19,9 @@ import { healthCheckPathOf, isHealthCheckDisabled } from "./service-manifest-hea
  * with no Tilt, no Traefik and no generated files. The supervisor treats the `docker run` line like any other command, so logs,
  * readiness, restarts and `flisk down` work the same way.
  *
- * The container is published on 127.0.0.1 at `port` (the port the container listens on), plus each `extraPorts` entry, so the
- * local processes reach it at localhost. A dependent never reaches it by service name: there is no shared Docker network.
+ * The container is published on 127.0.0.1 at `port`, plus each `extraPorts` entry, so the local processes reach it at
+ * localhost. `port` is also the port the container listens on, except for a tool from the catalog: its image always listens on
+ * the catalog's port, so two MySQL servers run side by side with a different `port` each (#526, #527). A dependent never reaches it by service name: there is no shared Docker network.
  */
 
 /**
@@ -42,6 +49,81 @@ export function isNonHttpNativeContainer(resource: DiscoveredResource): boolean 
   const config = (resource.config ?? {}) as Record<string, unknown>;
   if (config.webUi === true) return false;
   return isHealthCheckDisabled(config) || !healthCheckPathOf(config);
+}
+
+/**
+ * The port the service listens on inside its container. A catalog tool listens on the catalog's port whatever `port` says
+ * (#527), unless its own command, entrypoint or settings name the changed port (`redis-server --port 6380`).
+ */
+export function nativeContainerPort(config: Record<string, unknown>): number | undefined {
+  const port = typeof config.port === "number" ? config.port : undefined;
+  if (port === undefined || !isInfraFramework(config.framework)) return port;
+  const preset: InfraPreset = INFRA_PRESETS[config.framework];
+  // MinIO's own command names its console port (9001), which is never the port its API moved to.
+  if (preset.uiPorts?.includes(port)) return preset.port;
+  const container = (config.container ?? {}) as Record<string, unknown>;
+  const settings = JSON.stringify([
+    container.command,
+    container.entrypoint,
+    config.params,
+    config.envVars,
+    config.env,
+  ]);
+  return new RegExp(`(?<!\\d)${port}(?!\\d)`).test(settings) ? port : preset.port;
+}
+
+/** Where each published TCP port of a container is on this computer: container port to host port. */
+export function publishedHostPorts(config: Record<string, unknown>): Map<number, number> {
+  const published = new Map<number, number>();
+  for (const entry of Array.isArray(config.extraPorts)
+    ? (config.extraPorts as ExtraPortEntry[])
+    : []) {
+    if (typeof entry?.port !== "number" || entry.protocol === "udp") continue;
+    published.set(entry.port, typeof entry.hostPort === "number" ? entry.hostPort : entry.port);
+  }
+  const containerPort = nativeContainerPort(config);
+  if (containerPort !== undefined) published.set(containerPort, config.port as number);
+  return published;
+}
+
+/** The readiness probe seen from this computer: a container's port probe is opened on the published port. */
+export function nativeReadinessProbe(
+  config: Record<string, unknown>,
+  isContainer: boolean,
+): ReadinessProbe | undefined {
+  const probe = readinessProbeOf(config);
+  if (!isContainer || probe?.kind !== "port") return probe;
+  return { ...probe, port: publishedHostPorts(config).get(probe.port) ?? probe.port };
+}
+
+/**
+ * A catalog tool's `provides` as a local process needs it. The manifest names the tool by its name on the Docker network
+ * (`mysql://root:flisk@mysql:3306/app`), which a process on this computer cannot look up, so the name becomes 127.0.0.1 and the
+ * port becomes the published one. Anything else in the value stays as written.
+ */
+export function localProvides(resource: DiscoveredResource): Record<string, string> {
+  const config = (resource.config ?? {}) as Record<string, unknown>;
+  const provides = Object.fromEntries(
+    Object.entries((config.provides ?? {}) as Record<string, unknown>).filter(
+      (entry): entry is [string, string] => typeof entry[1] === "string",
+    ),
+  );
+  if (!isInfraFramework(config.framework) || !isNativeContainerService(resource)) return provides;
+  const published = publishedHostPorts(config);
+  return Object.fromEntries(
+    Object.entries(provides).map(([key, value]) => {
+      if (value === resource.name && key.endsWith("_HOST")) return [key, "127.0.0.1"];
+      if (key.endsWith("_PORT") && published.has(Number(value)))
+        return [key, String(published.get(Number(value)))];
+      return [
+        key,
+        value.replace(/([A-Za-z0-9_.-]+):(\d+)/g, (address, host: string, port: string) => {
+          const hostPort = host === resource.name ? published.get(Number(port)) : undefined;
+          return hostPort === undefined ? address : `127.0.0.1:${hostPort}`;
+        }),
+      ];
+    }),
+  );
 }
 
 /** The container name for a service: one per project and service, so a second `flisk up` replaces the first. */
@@ -121,11 +203,21 @@ export function dockerRunArgs(
   ];
 
   const port = typeof config.port === "number" ? config.port : undefined;
-  if (port !== undefined) args.push("-p", `127.0.0.1:${port}:${port}`);
+  const containerPort = nativeContainerPort(config);
+  if (port !== undefined) args.push("-p", `127.0.0.1:${port}:${containerPort}`);
   for (const entry of Array.isArray(config.extraPorts)
     ? (config.extraPorts as ExtraPortEntry[])
     : []) {
     if (typeof entry?.port !== "number") continue;
+    // Qdrant's API and dashboard share one port, which `port` publishes already; a second mapping is only for another address.
+    if (
+      isInfraFramework(config.framework) &&
+      entry.port === containerPort &&
+      entry.protocol !== "udp" &&
+      (entry.hostPort === undefined || entry.hostPort === port) &&
+      (entry.bind === undefined || entry.bind === "127.0.0.1")
+    )
+      continue;
     const hostPort = typeof entry.hostPort === "number" ? entry.hostPort : entry.port;
     const bind = typeof entry.bind === "string" ? entry.bind : "127.0.0.1";
     const protocol = entry.protocol === "udp" ? "/udp" : "";

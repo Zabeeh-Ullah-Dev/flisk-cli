@@ -4,6 +4,25 @@ Notable changes to the `flisk` CLI. Versions match [npm](https://www.npmjs.com/p
 
 ## Unreleased
 
+## 1.4.95 (2026-12-25)
+
+- Stack names discovery skips (docs, test, vendor, target and the rest) are now refused up front, and a `service.json` stranded inside a skipped folder is reported with the real reason instead of being passed over silently (#1009).
+- The hook that stops an AI agent from editing files Flisk generates now also works when the project is opened through a symlink, such as `/tmp` on macOS. New projects get the fixed hook; an existing project keeps the one it has (#1214).
+- `flisk status` marks a local-process service that stops answering its health check as unhealthy after about 6 seconds instead of 15 (#1314).
+- `flisk logs --grep` searches the whole buffered log (up to 10000 lines) and `--tail` limits the matches, so an older match is no longer missed (#1315).
+- `flisk logs --after <cursor> --tail <n>` returns the oldest unread lines first and never moves `nextCursor` past a line it left out (#1316).
+- `flisk logs --tail <n> --json` reports `truncated: true` when older lines were left out (#1317).
+- `flisk logs --json` now reports `source: "runtime"` on lines from local-process services (#1318).
+- `flisk restart --rebuild` and `--port` are now refused in local-process projects, where they were silently ignored (#1319).
+- `flisk restart <service>` now applies edits to `service.json` and `service.local.json` in local-process projects (#1320).
+- `flisk status` and `flisk logs` keep showing a running local-process service after its `service.json` is deleted or renamed (#1321).
+- `flisk resource <name> --register-existing` no longer writes its template over your code. In a folder without a `service.json` it adds only that file, and starts the folder with the `dev` or `start` script of its `package.json`. A folder without such a script is refused, with the command that registers its Dockerfile (#320).
+- In a local-process project, a second database or tool of the same kind now gets the next free port instead of one that stops `flisk up`, `port` in its `service.json` moves only the port on your computer, and local services get an address that works, such as `127.0.0.1:3307` (#526, #527).
+- `flisk resource <name> --feature prisma --path <folder>` puts the migrator beside the new API and prints where it is. Before, it always went to `services/<stack>/`, where `flisk up` could miss it. Flisk also warns when `discovery.paths` does not cover the migrator (#799).
+- `flisk down` waits for Tilt to exit without listing every process on the machine again and again, and it continues sooner once Tilt is gone (#868).
+- `flisk down --purge` really deletes a project's Postgres data now. It drops this checkout's databases before it removes Postgres, and deletes the data volume unless another checkout uses it. When it cannot finish, it says why and exits 1 (#984).
+- **Scripts need a change:** `flisk down --purge` asks before it deletes. Without a terminal, or with `--json`, add `--yes`.
+
 ## 1.4.94 (2026-12-25)
 
 - `flisk create` offers to install Bun with npm when the project needs it and it is missing. It asks first; without a terminal, or after a no, it prints the command to run.

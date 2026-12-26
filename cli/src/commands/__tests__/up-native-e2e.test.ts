@@ -504,6 +504,6 @@ describe("flisk up with local processes (no Docker, no Tilt)", () => {
     // The machine preflight asked Docker, as it always has, and stopped there.
     expect(readFileSync(machine.calls, "utf-8")).toMatch(/^docker /m);
     expect(result.stderr).toMatch(/docker/i);
-    expect(parseEnvelope(result.stdout).data).not.toHaveProperty("runtime");
+    expect(parseEnvelope(result.stdout).data).toBeNull();
   });
 });

@@ -58,7 +58,7 @@ export async function waitForTiltResourcesReady(port, options = {}) {
         if (text) {
             lastJsonText = text;
             try {
-                const evaluation = evaluateTiltReadiness(text, deferred, options.expected, disabledHealth, probeCannotRun, optionalHealth);
+                const evaluation = evaluateTiltReadiness(text, deferred, typeof options.expected === "function" ? options.expected(text) : options.expected, disabledHealth, probeCannotRun, optionalHealth);
                 last = evaluation.result;
                 trackFailingSince(failingSince, last.failures, now());
                 if (evaluation.settled && !withinFailureGrace(last, failingSince, now(), failureGraceMs)) {

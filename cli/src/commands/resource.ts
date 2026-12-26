@@ -113,7 +113,7 @@ import {
   replacementForRemovedType,
 } from "../utils/infra-presets.js";
 import { runJsonCommand } from "../utils/json-command.js";
-import { isNativeContainerService } from "../utils/native-container.js";
+import { isNativeContainerService, localProvides } from "../utils/native-container.js";
 import { isPortListening } from "../utils/native-runtime.js";
 import {
   isNativeProject,
@@ -142,6 +142,7 @@ import {
 import { ResourceFilePlan } from "../utils/resource-plan.js";
 import {
   findPortOwner,
+  readPublishedPorts,
   reserveResourcePort,
   resourcePortReservation,
 } from "../utils/resource-port-reservation.js";
@@ -290,6 +291,9 @@ function readServiceJsonPort(path: string): number | undefined {
     return undefined;
   }
 }
+
+/** How many ports after the usual one a second tool of the same kind may move to. */
+const INFRA_PORT_SEARCH = 100;
 
 /** Options an infrastructure framework cannot take: its image listens on a fixed port inside the container. */
 export function assertInfraPresetOptions(
@@ -553,6 +557,17 @@ function inferResourcePath(
   // An SDK is registered where it already lives, so its folder is never moved.
   if (resourceType === "sdk") return { path: conventional };
   return chooseResourcePath(projectRoot, conventional, stackName, resourceName);
+}
+
+/** The Prisma migrator of a new API goes in the folder beside it, so `--path` moves both (#799). */
+function prismaMigratorFor(
+  projectRoot: string,
+  resourceName: string,
+  fullPath: string,
+): { name: string; dir: string; displayPath: string } {
+  const name = `${resourceName}-migrator`;
+  const dir = resolve(dirname(fullPath), name);
+  return { name, dir, displayPath: relative(projectRoot, dir).replaceAll("\\", "/") };
 }
 
 /** The port of an `inference` resource: 11434 unless `--port` says otherwise. It is the port inside the container, so any port is allowed. */
@@ -2404,19 +2419,24 @@ export const resourceCommand = addProjectOption(
         resourceType === "backend" &&
         requestedFeatures.includes("prisma")
       ) {
-        const migratorName = `${resourceName}-migrator`;
-        const migratorDir = resolve(projectRoot, `services/${stackName}/${migratorName}`);
-        if (escapesProjectThroughSymlink(projectRoot, migratorDir)) {
-          throw errorFactories.invalidPath(`services/${stackName}/${migratorName}`);
+        const migrator = prismaMigratorFor(projectRoot, resourceName, fullPath);
+        if (migrator.dir === fullPath) {
+          throw new FliskError(
+            `--path ${finalResourcePath} is the folder that --feature prisma needs for the migrator ${migrator.name}.`,
+            ["Pass another --path", "Or leave --feature prisma out"],
+          );
+        }
+        if (escapesProjectThroughSymlink(projectRoot, migrator.dir)) {
+          throw errorFactories.invalidPath(migrator.displayPath);
         }
         const migratorOwner = allResources.find(
-          (existing) => existing.name === migratorName || resolve(existing.path) === migratorDir,
+          (existing) => existing.name === migrator.name || resolve(existing.path) === migrator.dir,
         );
-        if (migratorOwner || existsSync(migratorDir)) {
+        if (migratorOwner || existsSync(migrator.dir)) {
           throw new FliskError(
-            `--feature prisma would write the migrator ${migratorName} over an existing ${migratorOwner ? "resource" : "folder"} at ${relative(projectRoot, migratorDir)}.`,
+            `--feature prisma needs the name ${migrator.name}, which an existing ${migratorOwner ? "resource" : "folder"} has at ${migratorOwner ? relative(projectRoot, resolve(migratorOwner.path)) : migrator.displayPath}.`,
             [
-              `Remove or rename ${migratorName} first, or pick another resource name`,
+              `Remove or rename ${migrator.name} first, or pick another resource name`,
               "Or leave --feature prisma out",
             ],
           );
@@ -2605,6 +2625,44 @@ export const resourceCommand = addProjectOption(
         );
         assignedPort = reserved.port;
         releasePortReservation = reserved.release;
+      }
+      // A second MySQL in a local-process project gets its own port on this computer: Docker publishes it to the port the image
+      // listens on (#526). In a Docker project nothing publishes the port, so every MySQL keeps the usual one.
+      const infraUiPorts: Record<number, number> = {};
+      if (infraPreset && existingRegistrationPort === undefined && isNativeProject(allResources)) {
+        const usual = assignedPort;
+        const max = usual + INFRA_PORT_SEARCH;
+        const published = readPublishedPorts(projectRoot);
+        let first = usual;
+        while (first < max && (published.has(first) || (await isPortListening(first)))) first++;
+        const reserved = await reserveResourcePort(
+          first,
+          {
+            explicit: false,
+            max,
+            isFree: async (port: number) => !(published.has(port) || (await isPortListening(port))),
+          },
+          resourcePortReservation(projectRoot, { ignorePath: existingServiceJsonPath }),
+        );
+        assignedPort = reserved.port;
+        releasePortReservation = reserved.release;
+        published.add(assignedPort);
+        const uiPorts: readonly number[] =
+          (INFRA_PRESETS[infraPreset] as InfraPreset).uiPorts ?? [];
+        for (const uiPort of uiPorts) {
+          let hostPort = uiPort === usual ? assignedPort : uiPort;
+          while (uiPort !== usual && (published.has(hostPort) || (await isPortListening(hostPort))))
+            hostPort++;
+          published.add(hostPort);
+          infraUiPorts[uiPort] = hostPort;
+        }
+        if (assignedPort !== usual) {
+          console.log(
+            chalk.gray(
+              `Port ${usual} is taken, so ${resourceName} gets port ${assignedPort} on this computer.`,
+            ),
+          );
+        }
       }
       // Builds the registered manifest from `existingServiceJson`. Run again from a fresh read after the confirmation
       // prompt, so an edit made to service.json while the prompt was open is not overwritten.
@@ -2978,6 +3036,7 @@ export const resourceCommand = addProjectOption(
           stackName,
           infraPreset,
           options.image,
+          { port: assignedPort, uiPorts: infraUiPorts },
         );
         plan.text(resolve(fullPath, SERVICE_JSON), `${JSON.stringify(serviceJson, null, 2)}\n`);
         const agentsPath = resolve(fullPath, "AGENTS.md");
@@ -2994,13 +3053,21 @@ export const resourceCommand = addProjectOption(
         console.log(chalk.green(`\n✅ ${preset.description} created.`));
         console.log(chalk.gray(`\nLocation: ${fullPath}`));
         console.log(chalk.gray(`\nServices that list "${resourceName}" in dependsOn get:`));
-        for (const [key, value] of Object.entries(serviceJson.provides as Record<string, string>)) {
+        const provides = isNativeProject(allResources)
+          ? localProvides({
+              name: resourceName,
+              path: fullPath,
+              configPath: resolve(fullPath, SERVICE_JSON),
+              config: serviceJson as DiscoveredResource["config"],
+            })
+          : (serviceJson.provides as Record<string, string>);
+        for (const [key, value] of Object.entries(provides)) {
           console.log(chalk.gray(`  ${key}=${value}`));
         }
         for (const port of preset.uiPorts ?? []) {
           console.log(
             chalk.gray(
-              `\nUI: http://127.0.0.1:${port} (this machine only; change hostPort in extraPorts if the port is taken)`,
+              `\nUI: http://127.0.0.1:${infraUiPorts[port] ?? port} (this machine only; change hostPort in extraPorts if the port is taken)`,
             ),
           );
         }
@@ -3470,21 +3537,20 @@ This file contains the resource configuration for Flisk.
       // A new resource's folder did not exist when it was checked, so nothing in it may be overwritten.
       plan.files(fullPath, tasks, { exclusive: !isExistingResource });
 
-      if (prismaEnabled && resourceType === "backend") {
+      const migrator =
+        prismaEnabled && resourceType === "backend"
+          ? prismaMigratorFor(projectRoot, resourceName, fullPath)
+          : undefined;
+      if (migrator) {
         plan.directory(resolve(fullPath, "prisma"));
-        const migratorName = `${resourceName}-migrator`;
-        const migratorPath = resolve(projectRoot, `services/${stackName}/${migratorName}`);
-        if (escapesProjectThroughSymlink(projectRoot, migratorPath)) {
-          throw errorFactories.invalidPath(`services/${stackName}/${migratorName}`);
-        }
-        plan.directory(resolve(migratorPath, "prisma"));
+        plan.directory(resolve(migrator.dir, "prisma"));
         const migratorConfig = {
           ...JSON.parse(JSON.stringify(BASE_TEMPLATE)),
           $schema: SERVICE_MANIFEST_SCHEMA_URL,
           schemaVersion: SERVICE_MANIFEST_SCHEMA_VERSION,
-          appName: migratorName,
+          appName: migrator.name,
           appType: "migrator",
-          name: migratorName,
+          name: migrator.name,
           type: "migrator",
           stack: stackName,
           featuresEnabled: ["prisma"],
@@ -3493,7 +3559,7 @@ This file contains the resource configuration for Flisk.
         // A migrator serves no route, so it declares no port. The base template's placeholder 0 would fail the service port check in flisk up.
         delete (migratorConfig as { port?: number }).port;
         const migratorPackage = createPackageJson(
-          migratorName,
+          migrator.name,
           "migrator",
           undefined,
           true,
@@ -3505,7 +3571,7 @@ This file contains the resource configuration for Flisk.
           ...migratorPackage.scripts,
           start: "prisma migrate deploy",
         };
-        plan.files(migratorPath, [
+        plan.files(migrator.dir, [
           {
             type: "json",
             filename: SERVICE_JSON,
@@ -3564,6 +3630,7 @@ This file contains the resource configuration for Flisk.
       clearDiscoveryCache();
       console.log(chalk.green("\n✅ Resource created successfully!"));
       console.log(chalk.gray(`\nLocation: ${fullPath}`));
+      if (migrator) console.log(chalk.gray(`Prisma migrator: ${migrator.dir}`));
       for (const wired of wiredLocalFrontends) {
         console.log(
           chalk.gray(
@@ -3616,6 +3683,15 @@ This file contains the resource configuration for Flisk.
         console.log(
           chalk.gray(
             "   Add a matching pattern to discovery.paths in .flisk/project.json and run `flisk config regenerate`.",
+          ),
+        );
+      }
+      // The API waits for its migrator, so a pattern that names only the API's own folder leaves `flisk up` without it.
+      if (migrator && !isPathDiscovered(projectRoot, migrator.displayPath, discoveryPaths)) {
+        console.log(
+          chalk.yellow(
+            `\n⚠️  The Prisma migrator ${migrator.displayPath} is outside discovery.paths ${JSON.stringify(discoveryPaths)}. ` +
+              `${resourceName} depends on it, so add a pattern that matches it too.`,
           ),
         );
       }

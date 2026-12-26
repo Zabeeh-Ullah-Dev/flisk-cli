@@ -1,7 +1,8 @@
+import { type CheckoutDatabaseDrop } from "../../utils/checkout-database-purge.js";
 import { type ContainerRuntimeStatus } from "../../utils/docker.js";
 import { probeProjectIdle } from "../../utils/down-cleanup.js";
 import { type Leftovers } from "../../utils/down-leftovers.js";
-import { type ProjectArtifacts } from "../../utils/project-purge.js";
+import { type ProjectArtifacts, type PurgeResult } from "../../utils/project-purge.js";
 /**
  * True only when it is certain nothing of this project runs: no `tilt up` for its Tiltfile and no container of its
  * generated Compose projects (`docker ps -a`). Any doubt (`ps` or Docker cannot be asked) is "not idle", so `tilt down`
@@ -22,11 +23,25 @@ export declare function nothingToStopWithoutDocker(options: {
     pruneNetworks?: boolean;
     containerRuntimeStatus?: ContainerRuntimeStatus;
 }): boolean;
-/** This project's Docker objects for `--purge`; undefined when the project name cannot be read. */
-export declare function projectArtifacts(projectRoot: string): {
+/** The Docker objects a purge of this checkout would remove. */
+export interface PurgeTargets {
     name: string;
     artifacts: ProjectArtifacts;
-} | undefined;
+    /** The Postgres volume exists, and is left out of `artifacts` because another checkout is on record. */
+    sharedVolumeProtected: boolean;
+    /** That volume, named so the purge can say it was kept. */
+    protectedVolumes?: string[];
+}
+/** This project's Docker objects for `--purge`; undefined when the project name cannot be read. */
+export declare function projectArtifacts(projectRoot: string): PurgeTargets | undefined;
+/**
+ * The record of checkouts keeps a limited number of folders and only `flisk up` writes it, so Postgres has the last word
+ * (#984): its volume goes only when Postgres answered and holds nothing but this checkout's databases.
+ */
+export declare function withholdSharedVolume(targets: PurgeTargets, databases: CheckoutDatabaseDrop): {
+    artifacts: ProjectArtifacts;
+    kept: PurgeResult["kept"];
+};
 /** The non-empty kinds of a project artifact list as `kind: a, b` lines, for purge previews and reports. */
 export declare function describeArtifacts(artifacts: ProjectArtifacts): string[];
 /**

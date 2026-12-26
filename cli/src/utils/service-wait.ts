@@ -39,6 +39,8 @@ export interface ServiceWaitSnapshot {
   /** The same readiness object `up --wait` and `status --json` evaluate. */
   readiness?: ReadinessResult | null;
   settled?: boolean;
+  /** Services this run was not asked to start. A wait for the whole project does not hold for them. */
+  leftOut?: ReadonlySet<string>;
 }
 
 export interface ServiceWaitDeps {
@@ -225,7 +227,7 @@ export async function waitForServices(
     return outcome("unknown-service", { states: {} }, [], [], [], timeoutSeconds, unknown);
   }
 
-  const selected = selectedResources(resources, requested);
+  let selected = selectedResources(resources, requested);
   const now = deps.now ?? Date.now;
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
   const intervalMs = deps.intervalMs ?? DEFAULT_INTERVAL_MS;
@@ -254,6 +256,9 @@ export async function waitForServices(
       );
     }
     last = snapshot;
+    if (requested.length === 0) {
+      selected = resources.filter((resource) => !snapshot.leftOut?.has(resource.name));
+    }
     const failures = failuresOf(last, selected);
     const notReady = strictNotReady(selected, last.states);
     // `up --only` leaves the other services stopped: they are not healthy, so they are not ready.

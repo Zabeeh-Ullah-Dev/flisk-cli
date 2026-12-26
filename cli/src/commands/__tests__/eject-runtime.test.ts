@@ -317,6 +317,14 @@ describe("flisk eject with a mixed local-process and image project", () => {
             configPath: join(root!, "services", "db", "service.json"),
             config: { appName: "db", image: "postgres:16", port: 5432 },
           },
+          {
+            name: "db2",
+            stack: "app",
+            type: "database",
+            path: "services/db2/service.json",
+            configPath: join(root!, "services", "db2", "service.json"),
+            config: { appName: "db2", framework: "mysql", image: "mysql:8.4", port: 3307 },
+          },
         ] as DiscoveredResource[],
     );
   });
@@ -329,6 +337,8 @@ describe("flisk eject with a mixed local-process and image project", () => {
     expect(text).not.toContain("no containers");
     expect(text).toContain("node api.js");
     expect(text).toContain("| `db` | `docker run -p 127.0.0.1:5432:5432 postgres:16` | 5432 |");
+    // The second MySQL of a project: the image still listens on 3306 (#527).
+    expect(text).toContain("| `db2` | `docker run -p 127.0.0.1:3307:3306 mysql:8.4` | 3307 |");
   });
 
   it("keeps portless image services without a -p flag", async () => {
